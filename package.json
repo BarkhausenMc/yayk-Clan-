@@ -1,0 +1,20 @@
+{
+  "name": "yayk-clan-bot",
+  "version": "1.0.0",
+  "type": "module",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js",
+    "deploy-commands": "node deploy-commands.js"
+  },
+  "dependencies": {
+    "better-sqlite3": "^11.10.0",
+    "chalk": "^5.6.2",
+    "discord.js": "^14.25.1",
+    "dotenv": "^16.6.1",
+    "express": "^4.21.2",
+    "jsonwebtoken": "^9.0.2",
+    "mineflayer": "^4.20.1",
+    "ws": "^8.18.0"
+  }
+}
