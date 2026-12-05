@@ -35,35 +35,20 @@ client.once(Events.ClientReady, () => {
   console.log(`Logged in as: ${client.user.tag}`);
 });
 
-
-
-const CLANS = ['yayk main', 'yayk0', 'yayk1', 'yayk2', 'yayk3', 'yayk4', 'yayk5', 'TRADE'];
-
 const PANEL_BUTTON_ID = 'clan_bewerbung_start';
 const MODAL_ID = 'clan_bewerbung_submit';
 
-const BEWERBUNGS_FRAGEN = [
-  'Alter',
-  'Gesamtvermögen',
-  'Gesamtspielzeit',
-  'Stärken und Schwächen',
-  'Vorherige Clans (optional)',
-  'Etwas über deine Person und deinen Charakter',
-  'Aktivität (wie und wie oft du dich einbringst)',
-  'Warum genau dieser Clan?'
-];
+const CLANS = ['`yayk main`', '`yayk0`', '`yayk1`', '`yayk2`', '`yayk3`', '`yayk4`', '`yayk5`', '`TRADE`'];
 
 function bauePanelContainer() {
   return new ContainerBuilder()
-    .setAccentColor(0x6d4aff)
     .addTextDisplayComponents(
       new TextDisplayBuilder().setContent(
-        '# 🛡️ Clan-Bewerbungen\n' +
-        'Möchtest du Teil eines unserer Clans werden? Dann bewirb dich jetzt!\n' +
-        'Klicke auf den Button unten und fülle das Bewerbungsformular aus. Wir freuen uns auf dich.\n\n' +
-        `**Verfügbare Clans:** ${CLANS.join(' • ')}\n\n` +
-        '-# **Deine Bewerbung sollte folgende Punkte enthalten:**\n' +
-        BEWERBUNGS_FRAGEN.map(frage => `-# > ${frage}`).join('\n')
+        '# yayk-Clan-Bewerbungen\n' +
+        '**So funktioniert’s**\n' +
+        'Klicke auf den Button `📨 Bewerbung starten` , wähle deinen Wunsch-Clan aus und fülle das Bewerbungsformular vollständig aus.\n\n' +
+        '-# **Verfügbare Clans:**\n' +
+        CLANS.map(frage => `-# > ${frage}`).join('\n')
       )
     )
     .addSeparatorComponents(new SeparatorBuilder().setDivider(true))
@@ -71,8 +56,8 @@ function bauePanelContainer() {
       new ActionRowBuilder().addComponents(
         new ButtonBuilder()
           .setCustomId(PANEL_BUTTON_ID)
-          .setLabel('Für einen Clan bewerben')
-          .setEmoji('🛡️')
+          .setLabel('Bewerbung starten')
+          .setEmoji('📨')
           .setStyle(ButtonStyle.Primary)
       )
     );
