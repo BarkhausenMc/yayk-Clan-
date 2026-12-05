@@ -37,8 +37,8 @@ client.once(Events.ClientReady, () => {
 
 const PANEL_BUTTON_ID = 'clan_bewerbung_start';
 const MODAL_ID = 'clan_bewerbung_submit';
-const CLANS_MODAL = ['yayk main (500m + Watchtime (7d))', 'yayk0 (100m + gute PvP Skills)', 'yayk1 (150m + Watchtime (2d))', 'yayk2 (100m)', 'yayk3 (50m)', 'yayk4 (25m )', 'yayk5', 'TRADE ( 1b + 5b Pfand (gewisser Trust-Faktor))'];
-const CLANS = ['`yayk main (500m + Watchtime (7d))`', '`yayk0 (100m + gute PvP Skills)`', '`yayk1 (150m + Watchtime (2d))`', '`yayk2 (100m)`', '`yayk3 (50m)`', '`yayk4 (25m )`', '`yayk5`', '`TRADE ( 1b + 5b Pfand (gewisser Trust-Faktor))`'];
+const CLANS = ['yayk main (500m + Watchtime (7d))', 'yayk0 (100m + gute PvP Skills)', 'yayk1 (150m + Watchtime (2d))', 'yayk2 (100m)', 'yayk3 (50m)', 'yayk4 (25m )', 'yayk5', 'TRADE ( 1b + 5b Pfand (gewisser Trust-Faktor))'];
+const CLANS_PANEL = ['`yayk main (500m + Watchtime (7d))`', '`yayk0 (100m + gute PvP Skills)`', '`yayk1 (150m + Watchtime (2d))`', '`yayk2 (100m)`', '`yayk3 (50m)`', '`yayk4 (25m )`', '`yayk5`', '`TRADE ( 1b + 5b Pfand (gewisser Trust-Faktor))`'];
 
 function bauePanelContainer() {
   return new ContainerBuilder()
@@ -53,7 +53,7 @@ function bauePanelContainer() {
         '### So funktioniert’s\n' +
         'Klicke auf den **Button** `📨 Bewerbung starten` , wähle deinen **Wunsch-Clan** aus und fülle das **Bewerbungsformular** vollständig aus.\n\n' +
         '-# **Verfügbare Clans:**\n' +
-        CLANS.map(frage => `-# > ${frage}`).join('\n')
+        CLANS_PANEL.map(frage => `-# > ${frage}`).join('\n')
       )
     )
     .addSeparatorComponents(new SeparatorBuilder().setDivider(true))
