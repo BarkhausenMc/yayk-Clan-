@@ -37,7 +37,7 @@ client.once(Events.ClientReady, () => {
 
 const PANEL_BUTTON_ID = 'clan_bewerbung_start';
 const MODAL_ID = 'clan_bewerbung_submit';
-
+const CLANS_MODAL = ['yayk main (500m + Watchtime (7d))', 'yayk0 (100m + gute PvP Skills)', 'yayk1 (150m + Watchtime (2d))', 'yayk2 (100m)', 'yayk3 (50m)', 'yayk4 (25m )', 'yayk5', 'TRADE ( 1b + 5b Pfand (gewisser Trust-Faktor))'];
 const CLANS = ['`yayk main (500m + Watchtime (7d))`', '`yayk0 (100m + gute PvP Skills)`', '`yayk1 (150m + Watchtime (2d))`', '`yayk2 (100m)`', '`yayk3 (50m)`', '`yayk4 (25m )`', '`yayk5`', '`TRADE ( 1b + 5b Pfand (gewisser Trust-Faktor))`'];
 
 function bauePanelContainer() {
@@ -81,7 +81,7 @@ function baueBewerbungsModal() {
             .setCustomId('clan_select')
             .setPlaceholder('Clan auswählen')
             .addOptions(
-              CLANS.map(clan =>
+              CLANS_MODAL.map(clan =>
                 new StringSelectMenuOptionBuilder()
                   .setLabel(clan)
                   .setValue(clan)
