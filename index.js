@@ -1,4 +1,3 @@
-
 require('dotenv').config();
 
 const {
@@ -30,251 +29,205 @@ const client = new Client({
   ]
 });
 
-// ==========================================
-// BOT READY
-// ==========================================
+
 
 client.once(Events.ClientReady, () => {
   console.log(`Logged in as: ${client.user.tag}`);
 });
 
 
-// ==========================================
-// INTERACTION HANDLER
-// ==========================================
 
-client.on(Events.InteractionCreate, async interaction => {
+const CLANS = ['yayk', 'yayk0', 'yayk1', 'yayk2', 'yayk3', 'yayk4', 'yayk5', 'TRADE'];
 
-  try {
+const PANEL_BUTTON_ID = 'clan_bewerbung_start';
+const MODAL_ID = 'clan_bewerbung_submit';
 
-    // ======================================
-    // SLASH COMMAND: SETUP PANEL
-    // ======================================
+const BEWERBUNGS_FRAGEN = [
+  'Alter',
+  'Gesamtvermögen',
+  'Gesamtspielzeit',
+  'Stärken und Schwächen',
+  'Vorherige Clans (optional)',
+  'Etwas über deine Person und deinen Charakter',
+  'Aktivität (wie und wie oft du dich einbringst)',
+  'Warum genau dieser Clan?'
+];
 
-    if (interaction.isChatInputCommand()) {
+function bauePanelContainer() {
+  return new ContainerBuilder()
+    .setAccentColor(0x6d4aff)
+    .addTextDisplayComponents(
+      new TextDisplayBuilder().setContent(
+        '# 🛡️ Clan-Bewerbungen\n' +
+        'Möchtest du Teil eines unserer Clans werden? Dann bewirb dich jetzt!\n' +
+        'Klicke auf den Button unten und fülle das Bewerbungsformular aus. Wir freuen uns auf dich.\n\n' +
+        `**Verfügbare Clans:** ${CLANS.join(' • ')}\n\n` +
+        '-# **Deine Bewerbung sollte folgende Punkte enthalten:**\n' +
+        BEWERBUNGS_FRAGEN.map(frage => `-# > ${frage}`).join('\n')
+      )
+    )
+    .addSeparatorComponents(new SeparatorBuilder().setDivider(true))
+    .addActionRowComponents(
+      new ActionRowBuilder().addComponents(
+        new ButtonBuilder()
+          .setCustomId(PANEL_BUTTON_ID)
+          .setLabel('Für einen Clan bewerben')
+          .setEmoji('🛡️')
+          .setStyle(ButtonStyle.Primary)
+      )
+    );
+}
 
-      if (interaction.commandName === 'setup-clan-bewerbung-panel') {
-
-        const authorizedUsers = (process.env.AUTHORIZED_USER_IDS || '')
-          .split(',')
-          .map(id => id.trim())
-          .filter(Boolean);
-
-        if (!authorizedUsers.includes(interaction.user.id)) {
-          return interaction.reply({
-            content: '❌ Du bist nicht berechtigt, diesen Command auszuführen!',
-            flags: MessageFlags.Ephemeral
-          });
-        }
-
-        const bewerbungsContainer = new ContainerBuilder()
-          .addTextDisplayComponents(
-            new TextDisplayBuilder()
-              .setContent(
-                '## 🛡️ Clan-Bewerbung\n' +
-                'Du möchtest unserem Clan beitreten?\n\n' +
-                'Klicke auf den Button **Bewerben**, um deine Bewerbung zu starten.\n\n' +
-                '-# Wir freuen uns auf deine Bewerbung!'
+function baueBewerbungsModal() {
+  return new ModalBuilder()
+    .setCustomId(MODAL_ID)
+    .setTitle('Clan-Bewerbung')
+    .addLabelComponents(
+      new LabelBuilder()
+        .setLabel('Clan')
+        .setDescription('Für welchen Clan möchtest du dich bewerben?')
+        .setSelectMenuComponent(
+          new StringSelectMenuBuilder()
+            .setCustomId('clan_select')
+            .setPlaceholder('Clan auswählen')
+            .addOptions(
+              CLANS.map(clan =>
+                new StringSelectMenuOptionBuilder()
+                  .setLabel(clan)
+                  .setValue(clan)
               )
-          )
-          .addSeparatorComponents(
-            new SeparatorBuilder()
-          )
-          .addActionRowComponents(
-            new ActionRowBuilder().addComponents(
-              new ButtonBuilder()
-                .setCustomId('clan_bewerbung_start')
-                .setLabel('Bewerben')
-                .setEmoji('📝')
-                .setStyle(ButtonStyle.Success)
             )
-          );
+        ),
+      new LabelBuilder()
+        .setLabel('Ingame-Name')
+        .setTextInputComponent(
+          new TextInputBuilder()
+            .setCustomId('ingame_name')
+            .setStyle(TextInputStyle.Short)
+            .setRequired(true)
+            .setMaxLength(100)
+        ),
+      new LabelBuilder()
+        .setLabel('Twitch-Name')
+        .setTextInputComponent(
+          new TextInputBuilder()
+            .setCustomId('twitch_name')
+            .setStyle(TextInputStyle.Short)
+            .setRequired(false)
+            .setMaxLength(100)
+            .setPlaceholder('Optional – leer lassen, falls nicht vorhanden')
+        ),
+      new LabelBuilder()
+        .setLabel('Deine Bewerbung')
+        .setDescription(
+          'Alter, Vermögen, Spielzeit, Stärken/Schwächen, über dich, Aktivität, Warum dieser Clan?'
+        )
+        .setTextInputComponent(
+          new TextInputBuilder()
+            .setCustomId('bewerbungstext')
+            .setStyle(TextInputStyle.Paragraph)
+            .setRequired(true)
+            .setMinLength(50)
+            .setMaxLength(4000)
+        )
+    );
+}
 
-        await interaction.channel.send({
-          components: [bewerbungsContainer],
-          flags: MessageFlags.IsComponentsV2
-        });
+function baueBestaetigungsContainer(clan) {
+  return new ContainerBuilder()
+    .setAccentColor(0x57f287)
+    .addTextDisplayComponents(
+      new TextDisplayBuilder().setContent(
+        '# ✅ Bewerbung eingegangen\n' +
+        `Deine Bewerbung für den Clan **${clan}** wurde erfolgreich übermittelt.\n` +
+        'Das Team wird sich deine Bewerbung ansehen und sich in den nächsten Tagen bei dir melden.'
+      )
+    );
+}
 
-        return interaction.reply({
-          content: '✅ Das Clan-Bewerbungs-Panel wurde erstellt!',
-          flags: MessageFlags.Ephemeral
-        });
+function baueFehlerContainer(text) {
+  return new ContainerBuilder()
+    .setAccentColor(0xed4245)
+    .addTextDisplayComponents(
+      new TextDisplayBuilder().setContent('# ❌ Fehler\n' + text)
+    );
+}
 
-      }
+function logBewerbung(interaction, clan) {
+  const linie = '='.repeat(60);
+  const ingameName = interaction.fields.getTextInputValue('ingame_name');
+  const twitchName = interaction.fields.getTextInputValue('twitch_name') || 'Keine Angabe';
+  const bewerbungstext = interaction.fields.getTextInputValue('bewerbungstext');
 
+  console.log(`
+${linie}
+🛡️  NEUE CLAN-BEWERBUNG
+${linie}
+Zeit:          ${new Date().toLocaleString('de-DE')}
+Benutzer:      ${interaction.user.tag}
+Benutzer-ID:   ${interaction.user.id}
+Clan:          ${clan}
+Ingame-Name:   ${ingameName}
+Twitch-Name:   ${twitchName}
+${linie}
+BEWERBUNGSTEXT:
+${bewerbungstext}
+${linie}
+`);
+}
+
+client.on(Events.InteractionCreate, async (interaction) => {
+  try {
+    if (interaction.isChatInputCommand() && interaction.commandName === 'setup-clan-bewerbung-panel') {
+      await interaction.reply({
+        flags: MessageFlags.IsComponentsV2,
+        components: [bauePanelContainer()]
+      });
+      return;
     }
 
-
-    // ======================================
-    // BUTTON: BEWERBEN
-    // ======================================
-
-    if (interaction.isButton()) {
-
-      if (interaction.customId === 'clan_bewerbung_start') {
-
-        const clanSelect = new StringSelectMenuBuilder()
-          .setCustomId('bewerbung_clan')
-          .setPlaceholder('Wähle deinen gewünschten Clan')
-          .setRequired(true)
-          .addOptions(
-            new StringSelectMenuOptionBuilder()
-              .setLabel('Clan 1')
-              .setValue('Clan 1')
-              .setEmoji('🛡️'),
-
-            new StringSelectMenuOptionBuilder()
-              .setLabel('Clan 2')
-              .setValue('Clan 2')
-              .setEmoji('⚔️'),
-
-            new StringSelectMenuOptionBuilder()
-              .setLabel('Clan 3')
-              .setValue('Clan 3')
-              .setEmoji('🏹')
-          );
-
-        const createInput = (id, placeholder, style) => {
-          return new TextInputBuilder()
-            .setCustomId(id)
-            .setPlaceholder(placeholder)
-            .setStyle(style)
-            .setRequired(true);
-        };
-
-        const bewerbungsModal = new ModalBuilder()
-          .setCustomId('clan_bewerbung_modal')
-          .setTitle('Clan-Bewerbung')
-
-          .addLabelComponents(
-
-            // CLAN AUSWAHL
-            new LabelBuilder()
-              .setLabel('Für welchen Clan möchtest du dich bewerben?')
-              .setStringSelectMenuComponent(clanSelect),
-
-            // NAMEN
-            new LabelBuilder()
-              .setLabel('Ingame- und Twitch-Name')
-              .setTextInputComponent(
-                createInput(
-                  'bewerbung_namen',
-                  'Ingame: Max | Twitch: max123',
-                  TextInputStyle.Short
-                )
-              ),
-
-            // ALTER
-            new LabelBuilder()
-              .setLabel('Wie alt bist du?')
-              .setTextInputComponent(
-                createInput(
-                  'bewerbung_alter',
-                  'Dein Alter',
-                  TextInputStyle.Short
-                )
-              ),
-
-            // VERMÖGEN UND SPIELZEIT
-            new LabelBuilder()
-              .setLabel('Gesamtvermögen und Gesamtspielzeit')
-              .setTextInputComponent(
-                createInput(
-                  'bewerbung_stats',
-                  'Vermögen: ... | Spielzeit: ...',
-                  TextInputStyle.Paragraph
-                )
-              ),
-
-            // ERFAHRUNG UND MOTIVATION
-            new LabelBuilder()
-              .setLabel('Erfahrung, Persönlichkeit und Motivation')
-              .setDescription(
-                'Stärken, Schwächen, vorherige Clans, Aktivität und warum genau dieser Clan?'
-              )
-              .setTextInputComponent(
-                createInput(
-                  'bewerbung_motivation',
-                  'Erzähle uns etwas über dich und deine Erfahrungen ...',
-                  TextInputStyle.Paragraph
-                )
-              )
-
-          );
-
-        return await interaction.showModal(bewerbungsModal);
-
-      }
-
+    if (interaction.isButton() && interaction.customId === PANEL_BUTTON_ID) {
+      await interaction.showModal(baueBewerbungsModal());
+      return;
     }
 
+    if (interaction.isModalSubmit() && interaction.customId === MODAL_ID) {
+      const clan = interaction.fields.getSelectMenuValues('clan_select')[0];
 
-    // ======================================
-    // MODAL SUBMIT: BEWERBUNG
-    // ======================================
-
-    if (interaction.isModalSubmit()) {
-
-      if (interaction.customId === 'clan_bewerbung_modal') {
-
-        const clan = interaction.fields
-          .getStringSelectValues('bewerbung_clan')[0];
-
-        const namen = interaction.fields
-          .getTextInputValue('bewerbung_namen');
-
-        const alter = interaction.fields
-          .getTextInputValue('bewerbung_alter');
-
-        const stats = interaction.fields
-          .getTextInputValue('bewerbung_stats');
-
-        const motivation = interaction.fields
-          .getTextInputValue('bewerbung_motivation');
-
-        console.log('Neue Clan-Bewerbung:');
-
-        console.log({
-          user: interaction.user.tag,
-          userId: interaction.user.id,
-          clan,
-          namen,
-          alter,
-          stats,
-          motivation
+      if (!clan || !CLANS.includes(clan)) {
+        await interaction.reply({
+          flags: MessageFlags.Ephemeral | MessageFlags.IsComponentsV2,
+          components: [baueFehlerContainer('Es wurde kein gültiger Clan ausgewählt. Bitte versuche es erneut.')]
         });
-
-        return interaction.reply({
-          content: '✅ Deine Bewerbung wurde erfolgreich eingereicht!',
-          flags: MessageFlags.Ephemeral
-        });
-
+        return;
       }
 
-    }
+      logBewerbung(interaction, clan);
 
+      await interaction.reply({
+        flags: MessageFlags.Ephemeral | MessageFlags.IsComponentsV2,
+        components: [baueBestaetigungsContainer(clan)]
+      });
+      return;
+    }
   } catch (error) {
+    console.error('Fehler bei der Bearbeitung einer Interaktion:', error);
 
-    console.error('Interaction Fehler:', error);
-
-    const errorMessage = {
-      content: '❌ Es ist ein Fehler aufgetreten. Bitte versuche es erneut.',
-      flags: MessageFlags.Ephemeral
+    const fehlerAntwort = {
+      flags: MessageFlags.Ephemeral,
+      content: '❌ Es ist ein unerwarteter Fehler aufgetreten. Bitte versuche es später erneut.'
     };
 
-    if (interaction.replied || interaction.deferred) {
-      await interaction.followUp(errorMessage).catch(console.error);
-    } else {
-      await interaction.reply(errorMessage).catch(console.error);
+    if (interaction.isRepliable()) {
+      if (interaction.deferred || interaction.replied) {
+        await interaction.followUp(fehlerAntwort);
+      } else {
+        await interaction.reply(fehlerAntwort);
+      }
     }
-
   }
-
 });
 
 
-// ==========================================
-// LOGIN
-// ==========================================
 
 client.login(process.env.DISCORD_BOT_TOKEN);
