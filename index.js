@@ -168,12 +168,28 @@ ${linie}
 
 client.on(Events.InteractionCreate, async (interaction) => {
   try {
-    if (interaction.isChatInputCommand() && interaction.commandName === 'setup-clan-bewerbung-panel') {
-      await interaction.reply({
-        flags: MessageFlags.IsComponentsV2,
-        components: [bauePanelContainer()]
-      });
-      return;
+    if (interaction.commandName === 'setup-clan-bewerbung-panel') {
+        await interaction.deferReply({ ephemeral: true });
+
+        try {
+            const container = bauePanelContainer();
+
+            await interaction.channel.send({
+                components: [container],
+                flags: MessageFlags.IsComponentsV2
+            });
+
+            await interaction.editReply({
+                content: '✅ Das Clan-Bewerbungspanel wurde erfolgreich erstellt!'
+            });
+
+        } catch (error) {
+            console.error('Fehler beim Erstellen des Bewerbungspanels:', error);
+
+            await interaction.editReply({
+                content: '❌ Das Bewerbungspanel konnte nicht erstellt werden.'
+            });
+        }
     }
 
     if (interaction.isButton() && interaction.customId === PANEL_BUTTON_ID) {
