@@ -50,7 +50,7 @@ function bauePanelContainer() {
     .addSeparatorComponents(new SeparatorBuilder().setDivider(true))
     .addTextDisplayComponents(
       new TextDisplayBuilder().setContent(
-        '**So funktioniert’s**\n' +
+        '### So funktioniert’s\n' +
         'Klicke auf den **Button** `📨 Bewerbung starten` , wähle deinen **Wunsch-Clan** aus und fülle das **Bewerbungsformular** vollständig aus.\n\n' +
         '-# **Verfügbare Clans:**\n' +
         CLANS.map(frage => `-# > ${frage}`).join('\n')
@@ -166,44 +166,71 @@ ${linie}
 `);
 }
 
+
 client.on(Events.InteractionCreate, async (interaction) => {
   try {
-    if (interaction.commandName === 'setup-clan-bewerbung-panel') {
-        await interaction.deferReply({ ephemeral: true });
+    if (
+      interaction.isChatInputCommand() &&
+      interaction.commandName === 'setup-clan-bewerbung-panel'
+    ) {
+      await interaction.deferReply({
+        flags: MessageFlags.Ephemeral
+      });
 
-        try {
-            const container = bauePanelContainer();
+      try {
+        const container = bauePanelContainer();
 
-            await interaction.channel.send({
-                components: [container],
-                flags: MessageFlags.IsComponentsV2
-            });
+        await interaction.channel.send({
+          components: [container],
+          flags: MessageFlags.IsComponentsV2
+        });
 
-            await interaction.editReply({
-                content: '✅ Das Clan-Bewerbungspanel wurde erfolgreich erstellt!'
-            });
+        await interaction.editReply({
+          content: '✅ Das Clan-Bewerbungspanel wurde erfolgreich erstellt!'
+        });
+      } catch (error) {
+        console.error('Fehler beim Erstellen des Panels:', error);
 
-        } catch (error) {
-            console.error('Fehler beim Erstellen des Bewerbungspanels:', error);
+        await interaction.editReply({
+          content: '❌ Das Bewerbungspanel konnte nicht erstellt werden.'
+        }).catch(console.error);
+      }
 
-            await interaction.editReply({
-                content: '❌ Das Bewerbungspanel konnte nicht erstellt werden.'
-            });
-        }
-    }
-
-    if (interaction.isButton() && interaction.customId === PANEL_BUTTON_ID) {
-      await interaction.showModal(baueBewerbungsModal());
       return;
     }
 
-    if (interaction.isModalSubmit() && interaction.customId === MODAL_ID) {
-  const clan = interaction.fields.getStringSelectValues('clan_select')[0];
+    if (
+      interaction.isButton() &&
+      interaction.customId === PANEL_BUTTON_ID
+    ) {
+      try {
+
+        await interaction.showModal(baueBewerbungsModal());
+      } catch (error) {
+        console.error('Fehler beim Öffnen des Bewerbungsmodals:', error);
+
+        if (error.status === 503 || error.status === 502) {
+          console.error('Discord API ist momentan nicht erreichbar.');
+        }
+      }
+
+      return;
+    }
+
+    if (
+      interaction.isModalSubmit() &&
+      interaction.customId === MODAL_ID
+    ) {
+      const clan = interaction.fields.getStringSelectValues('clan_select')[0];
 
       if (!clan || !CLANS.includes(clan)) {
         await interaction.reply({
           flags: MessageFlags.Ephemeral | MessageFlags.IsComponentsV2,
-          components: [baueFehlerContainer('Es wurde kein gültiger Clan ausgewählt. Bitte versuche es erneut.')]
+          components: [
+            baueFehlerContainer(
+              'Es wurde kein gültiger Clan ausgewählt. Bitte versuche es erneut.'
+            )
+          ]
         });
         return;
       }
@@ -214,25 +241,35 @@ client.on(Events.InteractionCreate, async (interaction) => {
         flags: MessageFlags.Ephemeral | MessageFlags.IsComponentsV2,
         components: [baueBestaetigungsContainer(clan)]
       });
+
       return;
     }
+
   } catch (error) {
     console.error('Fehler bei der Bearbeitung einer Interaktion:', error);
 
-    const fehlerAntwort = {
-      flags: MessageFlags.Ephemeral,
-      content: '❌ Es ist ein unerwarteter Fehler aufgetreten. Bitte versuche es später erneut.'
-    };
-
     if (interaction.isRepliable()) {
-      if (interaction.deferred || interaction.replied) {
-        await interaction.followUp(fehlerAntwort);
-      } else {
-        await interaction.reply(fehlerAntwort);
+      try {
+        const fehlerAntwort = {
+          content: '❌ Es ist ein unerwarteter Fehler aufgetreten. Bitte versuche es später erneut.',
+          flags: MessageFlags.Ephemeral
+        };
+
+        if (interaction.deferred || interaction.replied) {
+          await interaction.followUp(fehlerAntwort);
+        } else {
+          await interaction.reply(fehlerAntwort);
+        }
+      } catch (replyError) {
+        console.error(
+          'Auch die Fehlerantwort konnte nicht gesendet werden:',
+          replyError
+        );
       }
     }
   }
 });
+
 
 
 
