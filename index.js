@@ -38,15 +38,20 @@ client.once(Events.ClientReady, () => {
 const PANEL_BUTTON_ID = 'clan_bewerbung_start';
 const MODAL_ID = 'clan_bewerbung_submit';
 
-const CLANS = ['`yayk main`', '`yayk0`', '`yayk1`', '`yayk2`', '`yayk3`', '`yayk4`', '`yayk5`', '`TRADE`'];
+const CLANS = ['`yayk main (500m + Watchtime (7d))`', '`yayk0 (100m + gute PvP Skills)`', '`yayk1 (150m + Watchtime (2d))`', '`yayk2 (100m)`', '`yayk3 (50m)`', '`yayk4 (25m )`', '`yayk5`', '`TRADE ( 1b + 5b Pfand (gewisser Trust-Faktor))`'];
 
 function bauePanelContainer() {
   return new ContainerBuilder()
     .addTextDisplayComponents(
       new TextDisplayBuilder().setContent(
-        '# yayk-Clan-Bewerbungen\n' +
+        '# yayk-Clan-Bewerbungen' 
+      )
+    )
+    .addSeparatorComponents(new SeparatorBuilder().setDivider(true))
+    .addTextDisplayComponents(
+      new TextDisplayBuilder().setContent(
         '**So funktioniert’s**\n' +
-        'Klicke auf den Button `📨 Bewerbung starten` , wähle deinen Wunsch-Clan aus und fülle das Bewerbungsformular vollständig aus.\n\n' +
+        'Klicke auf den **Button** `📨 Bewerbung starten` , wähle deinen **Wunsch-Clan** aus und fülle das **Bewerbungsformular** vollständig aus.\n\n' +
         '-# **Verfügbare Clans:**\n' +
         CLANS.map(frage => `-# > ${frage}`).join('\n')
       )
