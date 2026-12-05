@@ -81,7 +81,7 @@ function baueBewerbungsModal() {
             .setCustomId('clan_select')
             .setPlaceholder('Clan auswählen')
             .addOptions(
-              CLANS_MODAL.map(clan =>
+              CLANS.map(clan =>
                 new StringSelectMenuOptionBuilder()
                   .setLabel(clan)
                   .setValue(clan)
