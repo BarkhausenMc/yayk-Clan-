@@ -51,7 +51,12 @@ function bauePanelContainer() {
     .addTextDisplayComponents(
       new TextDisplayBuilder().setContent(
         '### So funktioniert’s\n' +
-        'Klicke auf den **Button** `📨 Bewerbung starten` , wähle deinen **Wunsch-Clan** aus und fülle das **Bewerbungsformular** vollständig aus.\n\n' +
+        'Klicke auf den **Button** `📨 Bewerbung starten` , wähle deinen **Wunsch-Clan** aus und fülle das **Bewerbungsformular** vollständig aus.'
+      )
+    )
+    .addSeparatorComponents(new SeparatorBuilder().setDivider(true))
+    .addTextDisplayComponents(
+      new TextDisplayBuilder().setContent(
         '-# **Verfügbare Clans:**\n' +
         CLANS_PANEL.map(frage => `-# > ${frage}`).join('\n')
       )
