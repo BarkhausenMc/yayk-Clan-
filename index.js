@@ -86,7 +86,7 @@ function baueBewerbungsModal() {
       new LabelBuilder()
         .setLabel('Clan')
         .setDescription('Für welchen Clan möchtest du dich bewerben?')
-        .setSelectMenuComponent(
+        .setStringSelectMenuComponent(
           new StringSelectMenuBuilder()
             .setCustomId('clan_select')
             .setPlaceholder('Clan auswählen')
