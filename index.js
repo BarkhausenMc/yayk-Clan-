@@ -52,6 +52,19 @@ const CLAN_LEADER_ROLES = {
   'TRADE ( 1b + 5b Pfand (gewisser Trust-Faktor))': process.env.LEADER_ROLE_TRADE
 };
 
+const CLAN_MEMBER_ROLES = {
+  'yayk main (500m + Watchtime (7d))': process.env.CLAN_ROLE_YAYK_MAIN,
+  'yayk0 (100m + gute PvP Skills)': process.env.CLAN_ROLE_YAYK0,
+  'yayk1 (150m + Watchtime (2d))': process.env.CLAN_ROLE_YAYK1,
+  'yayk2 (100m)': process.env.CLAN_ROLE_YAYK2,
+  'yayk3 (50m)': process.env.CLAN_ROLE_YAYK3,
+  'yayk4 (25m )': process.env.CLAN_ROLE_YAYK4,
+  'yayk5': process.env.CLAN_ROLE_YAYK5,
+  'TRADE ( 1b + 5b Pfand (gewisser Trust-Faktor))': process.env.CLAN_ROLE_TRADE
+};
+
+const bearbeiteteThreads = new Set();
+
 function bauePanelContainer() {
   return new ContainerBuilder()
     .addTextDisplayComponents(
@@ -98,10 +111,10 @@ function baueBewerbungsModal() {
             .setCustomId('clan_select')
             .setPlaceholder('Clan auswählen')
             .addOptions(
-              CLANS.map(clan =>
+              CLANS.map((clan, index) =>
                 new StringSelectMenuOptionBuilder()
                   .setLabel(clan)
-                  .setValue(clan)
+                  .setValue(String(index))
               )
             )
         ),
@@ -140,7 +153,27 @@ function baueBewerbungsModal() {
     );
 }
 
-function baueBewerbungsThreadContainer(interaction, clan) {
+function baueBewerbungsActionButtons(applicantId, clanIndex) {
+  return new ActionRowBuilder().addComponents(
+    new ButtonBuilder()
+      .setCustomId(`bw_annehmen:${applicantId}:${clanIndex}`)
+      .setLabel('Bewerbung annehmen')
+      .setEmoji('✅')
+      .setStyle(ButtonStyle.Success),
+    new ButtonBuilder()
+      .setCustomId(`bw_ablehnen:${applicantId}:${clanIndex}`)
+      .setLabel('Bewerbung ablehnen')
+      .setEmoji('❌')
+      .setStyle(ButtonStyle.Danger),
+    new ButtonBuilder()
+      .setCustomId(`bw_schliessen:${applicantId}:${clanIndex}`)
+      .setLabel('Ticket schließen')
+      .setEmoji('🔒')
+      .setStyle(ButtonStyle.Secondary)
+  );
+}
+
+function baueBewerbungsThreadContainer(interaction, clan, clanIndex) {
   const ingameName = interaction.fields.getTextInputValue('ingame_name');
   const twitchName = interaction.fields.getTextInputValue('twitch_name') || 'Keine Angabe';
   const bewerbungstext = interaction.fields.getTextInputValue('bewerbungstext');
@@ -164,6 +197,15 @@ function baueBewerbungsThreadContainer(interaction, clan) {
         '## Bewerbungstext\n' +
         bewerbungstext
       )
+    )
+    .addSeparatorComponents(new SeparatorBuilder().setDivider(true))
+    .addTextDisplayComponents(
+      new TextDisplayBuilder().setContent(
+        '-# Entscheidung (nur Leader dieses Clans):'
+      )
+    )
+    .addActionRowComponents(
+      baueBewerbungsActionButtons(interaction.user.id, clanIndex)
     );
 }
 
@@ -215,7 +257,7 @@ ${linie}
 `);
 }
 
-async function erstelleBewerbungsThread(interaction, clan) {
+async function erstelleBewerbungsThread(interaction, clan, clanIndex) {
   const thread = await interaction.channel.threads.create({
     name: `📨 Bewerbung | ${interaction.user.username} | ${clan}`.slice(0, 100),
     type: ChannelType.PrivateThread,
@@ -252,10 +294,25 @@ async function erstelleBewerbungsThread(interaction, clan) {
 
   await thread.send({
     flags: MessageFlags.IsComponentsV2,
-    components: [baueBewerbungsThreadContainer(interaction, clan)]
+    components: [baueBewerbungsThreadContainer(interaction, clan, clanIndex)]
   });
 
   return thread;
+}
+
+async function pruefeLeaderBerechtigung(interaction, clan) {
+  const member = await interaction.guild.members.fetch(interaction.user.id);
+  const leaderRoleId = CLAN_LEADER_ROLES[clan];
+
+  if (!leaderRoleId) {
+    return { erlaubt: false, grund: 'Für diesen Clan ist keine Leader-Rolle konfiguriert.' };
+  }
+
+  if (!member.roles.cache.has(leaderRoleId)) {
+    return { erlaubt: false, grund: 'Nur die Leader dieses Clans können diese Aktion ausführen.' };
+  }
+
+  return { erlaubt: true };
 }
 
 
@@ -313,9 +370,10 @@ client.on(Events.InteractionCreate, async (interaction) => {
       interaction.isModalSubmit() &&
       interaction.customId === MODAL_ID
     ) {
-      const clan = interaction.fields.getStringSelectValues('clan_select')[0];
+      const clanIndex = parseInt(interaction.fields.getStringSelectValues('clan_select')[0], 10);
+      const clan = CLANS[clanIndex];
 
-      if (!clan || !CLANS.includes(clan)) {
+      if (isNaN(clanIndex) || !clan) {
         await interaction.reply({
           flags: MessageFlags.Ephemeral | MessageFlags.IsComponentsV2,
           components: [
@@ -336,7 +394,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
       let threadLink = null;
 
       try {
-        const thread = await erstelleBewerbungsThread(interaction, clan);
+        const thread = await erstelleBewerbungsThread(interaction, clan, clanIndex);
         threadLink = `<#${thread.id}>`;
       } catch (error) {
         console.error('Fehler beim Erstellen des Bewerbungs-Threads:', error);
@@ -349,6 +407,125 @@ client.on(Events.InteractionCreate, async (interaction) => {
       });
 
       return;
+    }
+
+    if (
+      interaction.isButton() &&
+      interaction.customId.startsWith('bw_')
+    ) {
+      const [aktion, applicantId, clanIndexRaw] = interaction.customId.split(':');
+      const clanIndex = parseInt(clanIndexRaw, 10);
+      const clan = CLANS[clanIndex];
+
+      if (!clan) {
+        await interaction.reply({
+          flags: MessageFlags.Ephemeral | MessageFlags.IsComponentsV2,
+          components: [baueFehlerContainer('Diese Aktion ist ungültig (Clan nicht mehr bekannt).')]
+        });
+        return;
+      }
+
+      const berechtigung = await pruefeLeaderBerechtigung(interaction, clan);
+
+      if (!berechtigung.erlaubt) {
+        await interaction.reply({
+          flags: MessageFlags.Ephemeral | MessageFlags.IsComponentsV2,
+          components: [baueFehlerContainer(berechtigung.grund)]
+        });
+        return;
+      }
+
+      if (bearbeiteteThreads.has(interaction.channelId)) {
+        await interaction.reply({
+          flags: MessageFlags.Ephemeral | MessageFlags.IsComponentsV2,
+          components: [baueFehlerContainer('Diese Bewerbung wurde bereits bearbeitet.')]
+        });
+        return;
+      }
+
+      if (aktion === 'bw_schliessen') {
+        bearbeiteteThreads.add(interaction.channelId);
+
+        await interaction.reply({
+          content: '🔒 Dieses Ticket wird geschlossen...',
+          flags: MessageFlags.Ephemeral
+        });
+
+        await interaction.channel.delete().catch((error) => {
+          console.error('Fehler beim Schließen des Tickets:', error);
+        });
+
+        return;
+      }
+
+      if (aktion === 'bw_annehmen') {
+        bearbeiteteThreads.add(interaction.channelId);
+
+        const clanRoleId = CLAN_MEMBER_ROLES[clan];
+
+        if (!clanRoleId) {
+          await interaction.reply({
+            flags: MessageFlags.Ephemeral | MessageFlags.IsComponentsV2,
+            components: [baueFehlerContainer('Für diesen Clan ist keine Clan-Rolle in der .env konfiguriert.')]
+          });
+          return;
+        }
+
+        try {
+          const applicant = await interaction.guild.members.fetch(applicantId);
+          const clanRole = await interaction.guild.roles.fetch(clanRoleId);
+
+          if (!clanRole) {
+            await interaction.reply({
+              flags: MessageFlags.Ephemeral | MessageFlags.IsComponentsV2,
+              components: [baueFehlerContainer('Die Clan-Rolle wurde auf dem Server nicht gefunden. Bitte prüfe die .env.')]
+            });
+            return;
+          }
+
+          await applicant.roles.add(clanRole);
+
+          await interaction.channel.setName(`✅ Bewerbung | ${applicant.user.username} | ${clan}`.slice(0, 100)).catch(() => {});
+
+          await interaction.reply({
+            content: `✅ **Bewerbung angenommen!** <@${applicantId}> ist ab jetzt Mitglied im Clan **${clan}** und hat die Rolle <@&${clanRoleId}> erhalten.\n` +
+                     `-# Aktion von: <@${interaction.user.id}>`
+          });
+
+          console.log(`Bewerbung angenommen: ${applicant.user.tag} → ${clan} (von ${interaction.user.tag})`);
+        } catch (error) {
+          bearbeiteteThreads.delete(interaction.channelId);
+          console.error('Fehler beim Annehmen der Bewerbung:', error);
+
+          await interaction.reply({
+            flags: MessageFlags.Ephemeral | MessageFlags.IsComponentsV2,
+            components: [baueFehlerContainer('Die Rolle konnte nicht vergeben werden. Prüfe, ob der Bot höher als die Clan-Rolle steht und die Berechtigung „Rollen verwalten" hat.')]
+          });
+        }
+
+        return;
+      }
+
+      if (aktion === 'bw_ablehnen') {
+        bearbeiteteThreads.add(interaction.channelId);
+
+        await interaction.channel.setName(`❌ Bewerbung | ${clan}`.slice(0, 100)).catch(() => {});
+
+        await interaction.reply({
+          content: `❌ **Bewerbung abgelehnt.** Die Bewerbung von <@${applicantId}> für den Clan **${clan}** wurde abgelehnt.\n` +
+                   `-# Aktion von: <@${interaction.user.id}>\n` +
+                   `-# Das Ticket wird in wenigen Sekunden geschlossen.`
+        });
+
+        setTimeout(async () => {
+          await interaction.channel.setLocked(true, 'Bewerbung abgelehnt').catch(() => {});
+          await interaction.channel.setArchived(true, 'Bewerbung abgelehnt').catch((error) => {
+            console.error('Fehler beim Archivieren des Tickets:', error);
+          });
+        }, 5000);
+
+        return;
+      }
     }
 
   } catch (error) {
