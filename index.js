@@ -37,7 +37,7 @@ client.once(Events.ClientReady, () => {
 
 
 
-const CLANS = ['yayk', 'yayk0', 'yayk1', 'yayk2', 'yayk3', 'yayk4', 'yayk5', 'TRADE'];
+const CLANS = ['yayk main', 'yayk0', 'yayk1', 'yayk2', 'yayk3', 'yayk4', 'yayk5', 'TRADE'];
 
 const PANEL_BUTTON_ID = 'clan_bewerbung_start';
 const MODAL_ID = 'clan_bewerbung_submit';
@@ -192,7 +192,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
     }
 
     if (interaction.isModalSubmit() && interaction.customId === MODAL_ID) {
-      const clan = interaction.fields.getSelectMenuValues('clan_select')[0];
+  const clan = interaction.fields.getStringSelectValues('clan_select')[0];
 
       if (!clan || !CLANS.includes(clan)) {
         await interaction.reply({
