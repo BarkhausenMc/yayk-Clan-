@@ -489,10 +489,18 @@ client.on(Events.InteractionCreate, async (interaction) => {
 
           await interaction.reply({
             content: `✅ **Bewerbung angenommen!** <@${applicantId}> ist ab jetzt Mitglied im Clan **${clan}** und hat die Rolle <@&${clanRoleId}> erhalten.\n` +
-                     `-# Aktion von: <@${interaction.user.id}>`
+                     `-# Aktion von: <@${interaction.user.id}>\n` +
+                     `-# Das Ticket wird in wenigen Sekunden geschlossen.`
           });
 
           console.log(`Bewerbung angenommen: ${applicant.user.tag} → ${clan} (von ${interaction.user.tag})`);
+
+          setTimeout(async () => {
+            await interaction.channel.setLocked(true, 'Bewerbung angenommen').catch(() => {});
+            await interaction.channel.setArchived(true, 'Bewerbung angenommen').catch((error) => {
+              console.error('Fehler beim Archivieren des Tickets:', error);
+            });
+          }, 5000);
         } catch (error) {
           bearbeiteteThreads.delete(interaction.channelId);
           console.error('Fehler beim Annehmen der Bewerbung:', error);
@@ -502,27 +510,6 @@ client.on(Events.InteractionCreate, async (interaction) => {
             components: [baueFehlerContainer('Die Rolle konnte nicht vergeben werden. Prüfe, ob der Bot höher als die Clan-Rolle steht und die Berechtigung „Rollen verwalten" hat.')]
           });
         }
-
-        return;
-      }
-
-      if (aktion === 'bw_ablehnen') {
-        bearbeiteteThreads.add(interaction.channelId);
-
-        await interaction.channel.setName(`❌ Bewerbung | ${clan}`.slice(0, 100)).catch(() => {});
-
-        await interaction.reply({
-          content: `❌ **Bewerbung abgelehnt.** Die Bewerbung von <@${applicantId}> für den Clan **${clan}** wurde abgelehnt.\n` +
-                   `-# Aktion von: <@${interaction.user.id}>\n` +
-                   `-# Das Ticket wird in wenigen Sekunden geschlossen.`
-        });
-
-        setTimeout(async () => {
-          await interaction.channel.setLocked(true, 'Bewerbung abgelehnt').catch(() => {});
-          await interaction.channel.setArchived(true, 'Bewerbung abgelehnt').catch((error) => {
-            console.error('Fehler beim Archivieren des Tickets:', error);
-          });
-        }, 5000);
 
         return;
       }
