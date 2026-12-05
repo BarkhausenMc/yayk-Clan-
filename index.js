@@ -14,6 +14,7 @@ const {
   TextInputStyle,
   ButtonStyle,
   Events,
+  ChannelType,
   StringSelectMenuBuilder,
   StringSelectMenuOptionBuilder,
   LabelBuilder
@@ -39,6 +40,17 @@ const PANEL_BUTTON_ID = 'clan_bewerbung_start';
 const MODAL_ID = 'clan_bewerbung_submit';
 const CLANS = ['yayk main (500m + Watchtime (7d))', 'yayk0 (100m + gute PvP Skills)', 'yayk1 (150m + Watchtime (2d))', 'yayk2 (100m)', 'yayk3 (50m)', 'yayk4 (25m )', 'yayk5', 'TRADE ( 1b + 5b Pfand (gewisser Trust-Faktor))'];
 const CLANS_PANEL = ['`yayk main (500m + Watchtime (7d))`', '`yayk0 (100m + gute PvP Skills)`', '`yayk1 (150m + Watchtime (2d))`', '`yayk2 (100m)`', '`yayk3 (50m)`', '`yayk4 (25m )`', '`yayk5`', '`TRADE ( 1b + 5b Pfand (gewisser Trust-Faktor))`'];
+
+const CLAN_LEADER_ROLES = {
+  'yayk main (500m + Watchtime (7d))': process.env.LEADER_ROLE_YAYK_MAIN,
+  'yayk0 (100m + gute PvP Skills)': process.env.LEADER_ROLE_YAYK0,
+  'yayk1 (150m + Watchtime (2d))': process.env.LEADER_ROLE_YAYK1,
+  'yayk2 (100m)': process.env.LEADER_ROLE_YAYK2,
+  'yayk3 (50m)': process.env.LEADER_ROLE_YAYK3,
+  'yayk4 (25m )': process.env.LEADER_ROLE_YAYK4,
+  'yayk5': process.env.LEADER_ROLE_YAYK5,
+  'TRADE ( 1b + 5b Pfand (gewisser Trust-Faktor))': process.env.LEADER_ROLE_TRADE
+};
 
 function bauePanelContainer() {
   return new ContainerBuilder()
@@ -128,15 +140,47 @@ function baueBewerbungsModal() {
     );
 }
 
-function baueBestaetigungsContainer(clan) {
+function baueBewerbungsThreadContainer(interaction, clan) {
+  const ingameName = interaction.fields.getTextInputValue('ingame_name');
+  const twitchName = interaction.fields.getTextInputValue('twitch_name') || 'Keine Angabe';
+  const bewerbungstext = interaction.fields.getTextInputValue('bewerbungstext');
+
+  return new ContainerBuilder()
+    .setAccentColor(0x6d4aff)
+    .addTextDisplayComponents(
+      new TextDisplayBuilder().setContent(
+        '# 🛡️ Neue Clan-Bewerbung\n' +
+        `**Clan:** ${clan}\n` +
+        `**Bewerber:** <@${interaction.user.id}>\n` +
+        `**Benutzername:** ${interaction.user.tag}\n` +
+        `**Benutzer-ID:** ${interaction.user.id}\n\n` +
+        `**Ingame-Name:** ${ingameName}\n` +
+        `**Twitch-Name:** ${twitchName}`
+      )
+    )
+    .addSeparatorComponents(new SeparatorBuilder().setDivider(true))
+    .addTextDisplayComponents(
+      new TextDisplayBuilder().setContent(
+        '## Bewerbungstext\n' +
+        bewerbungstext
+      )
+    );
+}
+
+function baueBestaetigungsContainer(clan, threadLink) {
+  let content =
+    '# ✅ Bewerbung eingegangen\n' +
+    `Deine Bewerbung für den Clan **${clan}** wurde erfolgreich übermittelt.\n` +
+    'Das Team wird sich deine Bewerbung ansehen und sich in den nächsten Tagen bei dir melden.';
+
+  if (threadLink) {
+    content += `\n\n📄 **Dein Bewerbungs-Thread:** ${threadLink}`;
+  }
+
   return new ContainerBuilder()
     .setAccentColor(0x57f287)
     .addTextDisplayComponents(
-      new TextDisplayBuilder().setContent(
-        '# ✅ Bewerbung eingegangen\n' +
-        `Deine Bewerbung für den Clan **${clan}** wurde erfolgreich übermittelt.\n` +
-        'Das Team wird sich deine Bewerbung ansehen und sich in den nächsten Tagen bei dir melden.'
-      )
+      new TextDisplayBuilder().setContent(content)
     );
 }
 
@@ -169,6 +213,49 @@ BEWERBUNGSTEXT:
 ${bewerbungstext}
 ${linie}
 `);
+}
+
+async function erstelleBewerbungsThread(interaction, clan) {
+  const thread = await interaction.channel.threads.create({
+    name: `📨 Bewerbung | ${interaction.user.username} | ${clan}`.slice(0, 100),
+    type: ChannelType.PrivateThread,
+    invitable: false
+  });
+
+  await thread.members.add(interaction.user.id);
+
+  const leaderRoleId = CLAN_LEADER_ROLES[clan];
+
+  if (leaderRoleId) {
+    try {
+      const leaderRole = await interaction.guild.roles.fetch(leaderRoleId);
+
+      if (leaderRole) {
+        await interaction.guild.members.fetch();
+
+        for (const [, leader] of leaderRole.members) {
+          await thread.members.add(leader.id).catch((error) => {
+            console.error(`Konnte Leader ${leader.user.tag} nicht zum Thread hinzufügen:`, error.message);
+          });
+        }
+
+        console.log(`${leaderRole.members.size} Leader zum Bewerbungs-Thread hinzugefügt (Rolle: ${leaderRole.name}).`);
+      } else {
+        console.warn(`Leader-Rolle mit ID ${leaderRoleId} für Clan "${clan}" wurde auf dem Server nicht gefunden.`);
+      }
+    } catch (error) {
+      console.error('Fehler beim Hinzufügen der Leader zum Thread:', error);
+    }
+  } else {
+    console.warn(`Keine Leader-Rolle in der .env für Clan "${clan}" definiert.`);
+  }
+
+  await thread.send({
+    flags: MessageFlags.IsComponentsV2,
+    components: [baueBewerbungsThreadContainer(interaction, clan)]
+  });
+
+  return thread;
 }
 
 
@@ -240,11 +327,25 @@ client.on(Events.InteractionCreate, async (interaction) => {
         return;
       }
 
+      await interaction.deferReply({
+        flags: MessageFlags.Ephemeral
+      });
+
       logBewerbung(interaction, clan);
 
-      await interaction.reply({
-        flags: MessageFlags.Ephemeral | MessageFlags.IsComponentsV2,
-        components: [baueBestaetigungsContainer(clan)]
+      let threadLink = null;
+
+      try {
+        const thread = await erstelleBewerbungsThread(interaction, clan);
+        threadLink = `<#${thread.id}>`;
+      } catch (error) {
+        console.error('Fehler beim Erstellen des Bewerbungs-Threads:', error);
+      }
+
+      await interaction.editReply({
+        content: threadLink
+          ? `✅ Deine Bewerbung wurde übermittelt. Dein Bewerbungs-Thread: ${threadLink}`
+          : '✅ Deine Bewerbung wurde übermittelt, aber der Bewerbungs-Thread konnte leider nicht erstellt werden. Ein Team-Mitglied wird sich bei dir melden.'
       });
 
       return;
@@ -274,7 +375,6 @@ client.on(Events.InteractionCreate, async (interaction) => {
     }
   }
 });
-
 
 
 
