@@ -38,6 +38,9 @@ client.once(Events.ClientReady, () => {
 
 const PANEL_BUTTON_ID = 'clan_bewerbung_start';
 const MODAL_ID = 'clan_bewerbung_submit';
+const QUESTION_BUTTON_ID = 'clan_frage_start';
+const QUESTION_MODAL_ID = 'clan_frage_submit';
+
 const CLANS = ['yayk main (500m + Watchtime (7d))', 'yayk0 (100m + gute PvP Skills)', 'yayk1 (150m + Watchtime (2d))', 'yayk2 (100m)', 'yayk3 (50m)', 'yayk4 (25m )', 'yayk5', 'TRADE ( 1b + 5b Pfand (gewisser Trust-Faktor))'];
 const CLANS_PANEL = ['`yayk main (500m + Watchtime (7d))`', '`yayk0 (100m + gute PvP Skills)`', '`yayk1 (150m + Watchtime (2d))`', '`yayk2 (100m)`', '`yayk3 (50m)`', '`yayk4 (25m )`', '`yayk5`', '`TRADE ( 1b + 5b Pfand (gewisser Trust-Faktor))`'];
 
@@ -93,7 +96,12 @@ function bauePanelContainer() {
           .setCustomId(PANEL_BUTTON_ID)
           .setLabel('Bewerbung starten')
           .setEmoji('📨')
-          .setStyle(ButtonStyle.Primary)
+          .setStyle(ButtonStyle.Primary),
+        new ButtonBuilder()
+          .setCustomId(QUESTION_BUTTON_ID)
+          .setLabel('Clan report/frage')
+          .setEmoji('❓')
+          .setStyle(ButtonStyle.Secondary)
       )
     );
 }
@@ -232,6 +240,101 @@ function baueFehlerContainer(text) {
     .addTextDisplayComponents(
       new TextDisplayBuilder().setContent('# ❌ Fehler\n' + text)
     );
+}
+
+function baueFrageModal() {
+  return new ModalBuilder()
+    .setCustomId(QUESTION_MODAL_ID)
+    .setTitle('Clan report/ frage')
+    .addLabelComponents(
+      new LabelBuilder()
+        .setLabel('Thema')
+        .setDescription('Geht es um einen Report oder eine Frage?')
+        .setTextInputComponent(
+          new TextInputBuilder()
+            .setCustomId('frage_thema')
+            .setStyle(TextInputStyle.Short)
+            .setRequired(true)
+            .setMaxLength(100)
+            .setPlaceholder('z.B. Report gegen Spieler X / Frage zu Clan-Regeln')
+        ),
+      new LabelBuilder()
+        .setLabel('Dein Anliegen')
+        .setDescription('Beschreibe dein Problem oder deine Frage')
+        .setTextInputComponent(
+          new TextInputBuilder()
+            .setCustomId('frage_text')
+            .setStyle(TextInputStyle.Paragraph)
+            .setRequired(true)
+            .setMinLength(10)
+            .setMaxLength(4000)
+        )
+    );
+}
+
+async function erstelleFrageThread(interaction, thema, frageText) {
+  const thread = await interaction.channel.threads.create({
+    name: `❓ ${thema}`.slice(0, 100),
+    type: ChannelType.PrivateThread,
+    invitable: false
+  });
+
+  await thread.members.add(interaction.user.id);
+
+  const leaderRoleIds = [...new Set(Object.values(CLAN_LEADER_ROLES).filter(Boolean))];
+
+  if (leaderRoleIds.length > 0) {
+    try {
+      await interaction.guild.members.fetch();
+
+      for (const roleId of leaderRoleIds) {
+        const role = await interaction.guild.roles.fetch(roleId);
+
+        if (!role) {
+          console.warn(`Leader-Rolle mit ID ${roleId} wurde auf dem Server nicht gefunden.`);
+          continue;
+        }
+
+        for (const [, leader] of role.members) {
+          await thread.members.add(leader.id).catch((error) => {
+            console.error(`Konnte Leader ${leader.user.tag} nicht zum Frage-Thread hinzufügen:`, error.message);
+          });
+        }
+      }
+
+      console.log(`${leaderRoleIds.length} Leader-Rollen für den Frage-Thread abgearbeitet.`);
+    } catch (error) {
+      console.error('Fehler beim Hinzufügen der Leader zum Frage-Thread:', error);
+    }
+  } else {
+    console.warn('Keine Leader-Rollen in der .env definiert – Thread enthält nur den Ersteller.');
+  }
+
+  await thread.send({
+    flags: MessageFlags.IsComponentsV2,
+    components: [
+      new ContainerBuilder()
+        .setAccentColor(0xfee75c)
+        .addTextDisplayComponents(
+          new TextDisplayBuilder().setContent(
+            '# ❓ Clan-Report / Frage\n' +
+            `**Thema:** ${thema}\n` +
+            `**Ersteller:** <@${interaction.user.id}>\n` +
+            `**Benutzername:** ${interaction.user.tag}\n` +
+            `**Benutzer-ID:** ${interaction.user.id}`
+          )
+        )
+        .addSeparatorComponents(new SeparatorBuilder().setDivider(true))
+        .addTextDisplayComponents(
+          new TextDisplayBuilder().setContent(
+            '## Anliegen\n' +
+            frageText
+          )
+        )
+    ]
+  });
+
+  return thread;
 }
 
 function logBewerbung(interaction, clan) {
@@ -404,6 +507,62 @@ client.on(Events.InteractionCreate, async (interaction) => {
         content: threadLink
           ? `✅ Deine Bewerbung wurde übermittelt. Dein Bewerbungs-Thread: ${threadLink}`
           : '✅ Deine Bewerbung wurde übermittelt, aber der Bewerbungs-Thread konnte leider nicht erstellt werden. Ein Team-Mitglied wird sich bei dir melden.'
+      });
+
+      return;
+    }
+
+    if (
+      interaction.isButton() &&
+      interaction.customId === QUESTION_BUTTON_ID
+    ) {
+      try {
+        await interaction.showModal(baueFrageModal());
+      } catch (error) {
+        console.error('Fehler beim Öffnen des Frage-Modals:', error);
+      }
+
+      return;
+    }
+
+        if (
+      interaction.isModalSubmit() &&
+      interaction.customId === QUESTION_MODAL_ID
+    ) {
+      const thema = interaction.fields.getTextInputValue('frage_thema');
+      const frageText = interaction.fields.getTextInputValue('frage_text');
+
+      console.log(`
+${'='.repeat(60)}
+❓  NEUER CLAN-REPORT / FRAGE
+${'='.repeat(60)}
+Zeit:          ${new Date().toLocaleString('de-DE')}
+Benutzer:      ${interaction.user.tag}
+Benutzer-ID:   ${interaction.user.id}
+Thema:         ${thema}
+${'='.repeat(60)}
+ANLIEGEN:
+${frageText}
+${'='.repeat(60)}
+`);
+
+      await interaction.deferReply({
+        flags: MessageFlags.Ephemeral
+      });
+
+      let threadLink = null;
+
+      try {
+        const thread = await erstelleFrageThread(interaction, thema, frageText);
+        threadLink = `<#${thread.id}>`;
+      } catch (error) {
+        console.error('Fehler beim Erstellen des Frage-Threads:', error);
+      }
+
+      await interaction.editReply({
+        content: threadLink
+          ? `✅ Dein Anliegen wurde übermittelt. Dein Thread: ${threadLink}`
+          : '✅ Dein Anliegen wurde übermittelt, aber der Thread konnte leider nicht erstellt werden. Ein Team-Mitglied wird sich bei dir melden.'
       });
 
       return;
