@@ -1,5 +1,21 @@
 require('dotenv').config();
 
+const Database = require('better-sqlite3');
+
+const db = new Database('bewerbungen.db');
+db.pragma('journal_mode = WAL');
+db.exec('CREATE TABLE IF NOT EXISTS einstellungen (key TEXT PRIMARY KEY, value TEXT)');
+
+db.prepare('INSERT OR IGNORE INTO einstellungen (key, value) VALUES (?, ?)').run('bewerbungen_aktiv', '1');
+
+function istBewerbungAktiv() {
+  return db.prepare('SELECT value FROM einstellungen WHERE key = ?').get('bewerbungen_aktiv').value === '1';
+}
+
+function setzeBewerbungAktiv(aktiv) {
+  db.prepare('UPDATE einstellungen SET value = ? WHERE key = ?').run(aktiv ? '1' : '0', 'bewerbungen_aktiv');
+}
+
 const {
   Client,
   GatewayIntentBits,
@@ -331,6 +347,16 @@ async function erstelleFrageThread(interaction, thema, frageText) {
             frageText
           )
         )
+        .addSeparatorComponents(new SeparatorBuilder().setDivider(true))
+        .addActionRowComponents(
+          new ActionRowBuilder().addComponents(
+            new ButtonBuilder()
+              .setCustomId(`fr_schliessen:${interaction.user.id}`)
+              .setLabel('Ticket schließen')
+              .setEmoji('🔒')
+              .setStyle(ButtonStyle.Secondary)
+          )
+        )
     ]
   });
 
@@ -452,10 +478,36 @@ client.on(Events.InteractionCreate, async (interaction) => {
     }
 
     if (
+      interaction.isChatInputCommand() &&
+      interaction.commandName === 'toggle-clan-bewerbung'
+    ) {
+      const aktiv = interaction.options.getBoolean('aktiv', true);
+
+      setzeBewerbungAktiv(aktiv);
+
+      await interaction.reply({
+        content: aktiv
+          ? '✅ Clan-Bewerbungen sind jetzt **aktiviert** – der Bewerbungs-Button funktioniert wieder.'
+          : '🔒 Clan-Bewerbungen sind jetzt **deaktiviert** – der Bewerbungs-Button zeigt einen Hinweis an.',
+        flags: MessageFlags.Ephemeral
+      });
+
+      console.log(`Clan-Bewerbungen ${aktiv ? 'aktiviert' : 'deaktiviert'} (von ${interaction.user.tag})`);
+      return;
+    }
+    
+    if (
       interaction.isButton() &&
       interaction.customId === PANEL_BUTTON_ID
     ) {
       try {
+        if (!istBewerbungAktiv()) {
+          await interaction.reply({
+            content: '🔒 Die Clan-Bewerbungen sind momentan **deaktiviert**. Versuche es später wieder.',
+            flags: MessageFlags.Ephemeral
+          });
+          return;
+        }
 
         await interaction.showModal(baueBewerbungsModal());
       } catch (error) {
@@ -672,6 +724,24 @@ ${'='.repeat(60)}
 
         return;
       }
+    }
+
+    if (
+      interaction.isButton() &&
+      interaction.customId.startsWith('fr_schliessen:')
+    ) {
+      bearbeiteteThreads.add(interaction.channelId);
+
+      await interaction.reply({
+        content: '🔒 Dieses Ticket wird geschlossen...',
+        flags: MessageFlags.Ephemeral
+      });
+
+      await interaction.channel.delete().catch((error) => {
+        console.error('Fehler beim Schließen des Frage-Tickets:', error);
+      });
+
+      return;
     }
 
   } catch (error) {

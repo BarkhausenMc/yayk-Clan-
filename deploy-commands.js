@@ -9,7 +9,16 @@ const {
 const commands = [
     new SlashCommandBuilder()
         .setName('setup-clan-bewerbung-panel')
-        .setDescription('Erstellt das Clan-Bewerbungs-Panel')
+        .setDescription('Erstellt das Clan-Bewerbungs-Panel'),
+    new SlashCommandBuilder()
+        .setName('toggle-clan-bewerbung')
+        .setDescription('Aktiviert oder deaktiviert den Clan-Bewerbungs-Button')
+        .addBooleanOption(option =>
+            option
+                .setName('aktiv')
+                .setDescription('true = aktivieren, false = deaktivieren')
+                .setRequired(true)
+        )
 ].map(command => command.toJSON());
 
 const rest = new REST({ version: '10' })
