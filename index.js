@@ -16,6 +16,20 @@ function setzeBewerbungAktiv(aktiv) {
   db.prepare('UPDATE einstellungen SET value = ? WHERE key = ?').run(aktiv ? '1' : '0', 'bewerbungen_aktiv');
 }
 
+function speicherePanelNachricht(channelId, messageId) {
+  db.prepare('INSERT INTO einstellungen (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run('panel_channel_id', channelId);
+  db.prepare('INSERT INTO einstellungen (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run('panel_message_id', messageId);
+}
+
+function holePanelNachricht() {
+  const channelId = db.prepare('SELECT value FROM einstellungen WHERE key = ?').get('panel_channel_id')?.value;
+  const messageId = db.prepare('SELECT value FROM einstellungen WHERE key = ?').get('panel_message_id')?.value;
+
+  if (!channelId || !messageId) return null;
+
+  return { channelId, messageId };
+}
+
 const {
   Client,
   GatewayIntentBits,
@@ -84,7 +98,7 @@ const CLAN_MEMBER_ROLES = {
 
 const bearbeiteteThreads = new Set();
 
-function bauePanelContainer() {
+function bauePanelContainer(aktiv = true) {
   return new ContainerBuilder()
     .addTextDisplayComponents(
       new TextDisplayBuilder().setContent(
@@ -112,7 +126,8 @@ function bauePanelContainer() {
           .setCustomId(PANEL_BUTTON_ID)
           .setLabel('Bewerbung starten')
           .setEmoji('📨')
-          .setStyle(ButtonStyle.Primary),
+          .setStyle(ButtonStyle.Primary)
+          .setDisabled(!aktiv),
         new ButtonBuilder()
           .setCustomId(QUESTION_BUTTON_ID)
           .setLabel('Clan report/frage')
@@ -456,12 +471,14 @@ client.on(Events.InteractionCreate, async (interaction) => {
       });
 
       try {
-        const container = bauePanelContainer();
+        const container = bauePanelContainer(istBewerbungAktiv());
 
-        await interaction.channel.send({
+        const gesendet = await interaction.channel.send({
           components: [container],
           flags: MessageFlags.IsComponentsV2
         });
+
+        speicherePanelNachricht(interaction.channel.id, gesendet.id);
 
         await interaction.editReply({
           content: '✅ Das Clan-Bewerbungspanel wurde erfolgreich erstellt!'
@@ -477,47 +494,46 @@ client.on(Events.InteractionCreate, async (interaction) => {
       return;
     }
 
-    if (
+        if (
       interaction.isChatInputCommand() &&
       interaction.commandName === 'toggle-clan-bewerbung'
     ) {
       const aktiv = interaction.options.getBoolean('aktiv', true);
 
-      setzeBewerbungAktiv(aktiv);
-
-      await interaction.reply({
-        content: aktiv
-          ? '✅ Clan-Bewerbungen sind jetzt **aktiviert** – der Bewerbungs-Button funktioniert wieder.'
-          : '🔒 Clan-Bewerbungen sind jetzt **deaktiviert** – der Bewerbungs-Button zeigt einen Hinweis an.',
+      await interaction.deferReply({
         flags: MessageFlags.Ephemeral
       });
 
-      console.log(`Clan-Bewerbungen ${aktiv ? 'aktiviert' : 'deaktiviert'} (von ${interaction.user.tag})`);
-      return;
-    }
-    
-    if (
-      interaction.isButton() &&
-      interaction.customId === PANEL_BUTTON_ID
-    ) {
-      try {
-        if (!istBewerbungAktiv()) {
-          await interaction.reply({
-            content: '🔒 Die Clan-Bewerbungen sind momentan **deaktiviert**. Versuche es später wieder.',
-            flags: MessageFlags.Ephemeral
+      setzeBewerbungAktiv(aktiv);
+
+      const panel = holePanelNachricht();
+
+      if (panel) {
+        try {
+          const kanal = await interaction.guild.channels.fetch(panel.channelId);
+          const nachricht = await kanal.messages.fetch(panel.messageId);
+
+          await nachricht.edit({
+            components: [bauePanelContainer(aktiv)],
+            flags: MessageFlags.IsComponentsV2
+          });
+        } catch (error) {
+          console.error('Fehler beim Aktualisieren des Panels:', error);
+
+          await interaction.editReply({
+            content: '⚠️ Der Zustand wurde gespeichert, aber das Panel konnte nicht aktualisiert werden (Nachricht gelöscht?). Erstelle es mit /setup-clan-bewerbung-panel neu.'
           });
           return;
         }
-
-        await interaction.showModal(baueBewerbungsModal());
-      } catch (error) {
-        console.error('Fehler beim Öffnen des Bewerbungsmodals:', error);
-
-        if (error.status === 503 || error.status === 502) {
-          console.error('Discord API ist momentan nicht erreichbar.');
-        }
       }
 
+      await interaction.editReply({
+        content: aktiv
+          ? '✅ Clan-Bewerbungen sind jetzt **aktiviert** – der Button im Panel ist wieder freigeschaltet.'
+          : '🔒 Clan-Bewerbungen sind jetzt **deaktiviert** – der Button im Panel ist ausgegraut.'
+      });
+
+      console.log(`Clan-Bewerbungen ${aktiv ? 'aktiviert' : 'deaktiviert'} (von ${interaction.user.tag})`);
       return;
     }
 
