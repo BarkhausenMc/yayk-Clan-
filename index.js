@@ -459,6 +459,21 @@ async function pruefeLeaderBerechtigung(interaction, clan) {
   return { erlaubt: true };
 }
 
+async function hatModRolle(interaction) {
+  const modRoleId = process.env.MOD_ROLE;
+
+  if (!modRoleId) {
+    return { erlaubt: false, grund: 'Es ist keine Mod-Rolle in der .env konfiguriert (MOD_ROLE).' };
+  }
+
+  const member = await interaction.guild.members.fetch(interaction.user.id);
+
+  if (!member.roles.cache.has(modRoleId)) {
+    return { erlaubt: false, grund: 'Du benötigst die Mod-Rolle, um diesen Befehl verwenden zu können.' };
+  }
+
+  return { erlaubt: true };
+}
 
 client.on(Events.InteractionCreate, async (interaction) => {
   try {
@@ -466,6 +481,16 @@ client.on(Events.InteractionCreate, async (interaction) => {
       interaction.isChatInputCommand() &&
       interaction.commandName === 'setup-clan-bewerbung-panel'
     ) {
+      const modCheck = await hatModRolle(interaction);
+
+      if (!modCheck.erlaubt) {
+        await interaction.reply({
+          flags: MessageFlags.Ephemeral | MessageFlags.IsComponentsV2,
+          components: [baueFehlerContainer(modCheck.grund)]
+        });
+        return;
+      }
+
       await interaction.deferReply({
         flags: MessageFlags.Ephemeral
       });
@@ -494,10 +519,20 @@ client.on(Events.InteractionCreate, async (interaction) => {
       return;
     }
 
-        if (
+    if (
       interaction.isChatInputCommand() &&
       interaction.commandName === 'toggle-clan-bewerbung'
     ) {
+      const modCheck = await hatModRolle(interaction);
+
+      if (!modCheck.erlaubt) {
+        await interaction.reply({
+          flags: MessageFlags.Ephemeral | MessageFlags.IsComponentsV2,
+          components: [baueFehlerContainer(modCheck.grund)]
+        });
+        return;
+      }
+
       const aktiv = interaction.options.getBoolean('aktiv', true);
 
       await interaction.deferReply({
