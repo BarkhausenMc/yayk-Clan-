@@ -412,6 +412,38 @@ client.on(Events.InteractionCreate, async (interaction) => {
 
     log(`Modal 1 abgeschickt von ${interaction.user.tag}:`, pendingApplications.get(interaction.user.id));
 
+    return interaction.reply({
+      components: [
+        new ActionRowBuilder().addComponents(
+          new ButtonBuilder()
+            .setCustomId('clan_apply_step2')
+            .setLabel('Weiter zu Schritt 2')
+            .setStyle(ButtonStyle.Primary)
+        )
+      ],
+      flags: MessageFlags.Ephemeral
+    });
+  }
+
+    if (interaction.isButton() && interaction.customId === 'clan_apply_step2') {
+    if (!pendingApplications.has(interaction.user.id)) {
+      return interaction.reply({
+        content: 'Deine Bewerbung ist abgelaufen. Bitte starte über das Panel neu.',
+        flags: MessageFlags.Ephemeral
+      });
+    }
+
+    const config = getConfig(interaction.guildId);
+
+    if (!isPhaseOpen(config)) {
+      return interaction.reply({
+        content: 'Die Bewerbungsphase ist aktuell geschlossen.',
+        flags: MessageFlags.Ephemeral
+      });
+    }
+
+    log(`Modal 2 geöffnet für ${interaction.user.tag}.`);
+
     return interaction.showModal(buildApplicationModalTwo());
   }
 
