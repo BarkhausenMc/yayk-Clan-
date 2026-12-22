@@ -69,7 +69,7 @@ const CLAN_MEMBER_ROLES = {
 };
 
 const AUTHORIZED_USER_IDS = [
-
+  '1300411222126100542'
 ];
 
 const pendingApplications = new Map();
