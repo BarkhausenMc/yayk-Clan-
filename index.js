@@ -20,29 +20,14 @@ const {
   LabelBuilder
 } = require('discord.js');
 
-const Database = require('better-sqlite3');
-const db = new Database('clan.sqlite');
-
-db.pragma('journal_mode = WAL');
-db.exec(`
-  CREATE TABLE IF NOT EXISTS clan_config (
-    guild_id TEXT PRIMARY KEY,
-    current_clan TEXT,
-    join_price INTEGER NOT NULL DEFAULT 0,
-    applications_enabled INTEGER NOT NULL DEFAULT 0
-  )
-`);
-
-function getConfig(guildId) {
-  let config = db.prepare('SELECT * FROM clan_config WHERE guild_id = ?').get(guildId);
-
-  if (!config) {
-    db.prepare('INSERT INTO clan_config (guild_id) VALUES (?)').run(guildId);
-    config = db.prepare('SELECT * FROM clan_config WHERE guild_id = ?').get(guildId);
-  }
-
-  return config;
-}
+const {
+  getConfig,
+  setCurrentClan,
+  setJoinPrice,
+  setApplicationsEnabled,
+  setPanelMessage,
+  clearPanelMessage
+} = require('./database');
 
 const client = new Client({
   intents: [
@@ -83,8 +68,24 @@ const CLAN_MEMBER_ROLES = {
 };
 
 const AUTHORIZED_USER_IDS = [
-  '1300411222126100542'
+
 ];
+
+function parsePrice(input) {
+  const match = /^(\d+(?:[.,]\d+)?)\s*([kmb])?$/i.exec(input.trim());
+
+  if (!match) return null;
+
+  const value = parseFloat(match[1].replace(',', '.'));
+  const suffix = (match[2] || '').toLowerCase();
+  const multiplier = { k: 1e3, m: 1e6, b: 1e9 }[suffix] || 1;
+
+  return Math.round(value * multiplier);
+}
+
+function formatPrice(value) {
+  return value.toLocaleString('de-DE');
+}
 
 function buildClanPanel(config) {
   const enabled = config.applications_enabled === 1;
@@ -97,7 +98,7 @@ function buildClanPanel(config) {
       new TextDisplayBuilder().setContent(
         'Möchtest du einem unserer Clans beitreten? Dann bewirb dich jetzt!\n\n' +
         `**Clan:** ${clan}\n` +
-        `**Beitrittspreis:** ${config.join_price}\n` +
+        `**Beitrittspreis:** ${formatPrice(config.join_price)}\n` +
         `**Status:** ${enabled ? 'Bewerbungen geöffnet' : 'Bewerbungen geschlossen'}\n\n` +
         'Der Beitrittspreis wird vom Clan Leader überprüft.'
       )
@@ -116,6 +117,41 @@ function buildClanPanel(config) {
     );
 
   return container;
+}
+
+function buildInfoPanel(enabled) {
+  const container = new ContainerBuilder()
+    .setAccentColor(enabled ? 0x57F287 : 0xED4245)
+    .addTextDisplayComponents(
+      new TextDisplayBuilder().setContent(
+        enabled
+          ? '## Bewerbungen wieder geöffnet\nDie Clan-Bewerbung ist ab sofort wieder aktiv. Ihr könnt euch jetzt über das Panel bewerben.'
+          : '## Bewerbungen geschlossen\nDie Clan-Bewerbung ist vorübergehend deaktiviert. Ihr könnt euch aktuell nicht bewerben.'
+      )
+    );
+
+  return container;
+}
+
+async function updatePanel(guildId) {
+  const config = getConfig(guildId);
+
+  if (!config.panel_channel_id || !config.panel_message_id) return false;
+
+  try {
+    const channel = await client.channels.fetch(config.panel_channel_id);
+    const message = await channel.messages.fetch(config.panel_message_id);
+
+    await message.edit({
+      components: [buildClanPanel(config)],
+      flags: MessageFlags.IsComponentsV2
+    });
+
+    return true;
+  } catch (error) {
+    clearPanelMessage(guildId);
+    return false;
+  }
 }
 
 client.on(Events.InteractionCreate, async (interaction) => {
@@ -140,12 +176,24 @@ client.on(Events.InteractionCreate, async (interaction) => {
   const guildId = interaction.guildId;
 
   if (interaction.commandName === 'setup-clan-panel') {
-    const config = getConfig(guildId);
+    if (getConfig(guildId).panel_message_id) {
+      const updated = await updatePanel(guildId);
 
-    await interaction.channel.send({
+      if (updated) {
+        return interaction.reply({
+          content: 'Das bestehende Panel wurde aktualisiert.',
+          flags: MessageFlags.Ephemeral
+        });
+      }
+    }
+
+    const config = getConfig(guildId);
+    const message = await interaction.channel.send({
       components: [buildClanPanel(config)],
       flags: MessageFlags.IsComponentsV2
     });
+
+    setPanelMessage(guildId, message.channelId, message.id);
 
     return interaction.reply({
       content: 'Das Clan-Bewerbungs-Panel wurde gesendet.',
@@ -158,23 +206,31 @@ client.on(Events.InteractionCreate, async (interaction) => {
   if (subcommand === 'set-clan') {
     const clan = interaction.options.getString('clan');
 
-    getConfig(guildId);
-    db.prepare('UPDATE clan_config SET current_clan = ? WHERE guild_id = ?').run(clan, guildId);
+    setCurrentClan(guildId, clan);
+    const updated = await updatePanel(guildId);
 
     return interaction.reply({
-      content: `Der aktuelle Clan ist jetzt **${clan}**.`,
+      content: `Der aktuelle Clan ist jetzt **${clan}**.` + (updated ? ' Das Panel wurde aktualisiert.' : ''),
       flags: MessageFlags.Ephemeral
     });
   }
 
   if (subcommand === 'set-price') {
-    const price = interaction.options.getInteger('preis');
+    const input = interaction.options.getString('preis');
+    const price = parsePrice(input);
 
-    getConfig(guildId);
-    db.prepare('UPDATE clan_config SET join_price = ? WHERE guild_id = ?').run(price, guildId);
+    if (price === null) {
+      return interaction.reply({
+        content: 'Ungültiger Preis. Beispiele: `50`, `50m`, `2k` oder `1b`.',
+        flags: MessageFlags.Ephemeral
+      });
+    }
+
+    setJoinPrice(guildId, price);
+    const updated = await updatePanel(guildId);
 
     return interaction.reply({
-      content: `Der Beitrittspreis ist jetzt **${price}**.`,
+      content: `Der Beitrittspreis ist jetzt **${formatPrice(price)}**.` + (updated ? ' Das Panel wurde aktualisiert.' : ''),
       flags: MessageFlags.Ephemeral
     });
   }
@@ -182,19 +238,18 @@ client.on(Events.InteractionCreate, async (interaction) => {
   if (subcommand === 'toggle') {
     const config = getConfig(guildId);
     const option = interaction.options.getBoolean('aktiv');
-    const enabled = option === null ? config.applications_enabled !== 1 : option;
+    const enabled = option == null ? config.applications_enabled !== 1 : option;
 
-    db.prepare('UPDATE clan_config SET applications_enabled = ? WHERE guild_id = ?').run(enabled ? 1 : 0, guildId);
+    setApplicationsEnabled(guildId, enabled);
+    await updatePanel(guildId);
 
     await interaction.reply({
       content: `Die Clan-Bewerbung ist jetzt **${enabled ? 'aktiviert' : 'deaktiviert'}**.`,
       flags: MessageFlags.Ephemeral
     });
 
-    const updatedConfig = getConfig(guildId);
-
     return interaction.channel.send({
-      components: [buildClanPanel(updatedConfig)],
+      components: [buildInfoPanel(enabled)],
       flags: MessageFlags.IsComponentsV2
     });
   }

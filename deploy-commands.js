@@ -33,12 +33,11 @@ const commands = [
             subcommand
                 .setName('set-price')
                 .setDescription('Legt den Beitrittspreis fest.')
-                .addIntegerOption(option =>
+                .addStringOption(option =>
                     option
                         .setName('preis')
-                        .setDescription('Beitrittspreis (nur Anzeige)')
+                        .setDescription('Beitrittspreis, z.B. 50, 50m, 2k oder 1b')
                         .setRequired(true)
-                        .setMinValue(0)
                 )
         )
         .addSubcommand(subcommand =>
