@@ -42,6 +42,17 @@ const commands = [
         )
         .addSubcommand(subcommand =>
             subcommand
+                .setName('set-duration')
+                .setDescription('Legt fest, wie lange die Bewerbungsphase geöffnet bleibt.')
+                .addStringOption(option =>
+                    option
+                        .setName('dauer')
+                        .setDescription('Dauer, z.B. 30m, 12h, 3d oder 1w')
+                        .setRequired(true)
+                )
+        )
+        .addSubcommand(subcommand =>
+            subcommand
                 .setName('toggle')
                 .setDescription('Aktiviert oder deaktiviert die Clan-Bewerbung.')
                 .addBooleanOption(option =>

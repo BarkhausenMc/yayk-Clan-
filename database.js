@@ -9,6 +9,7 @@ db.exec(`
     current_clan TEXT,
     join_price INTEGER NOT NULL DEFAULT 0,
     applications_enabled INTEGER NOT NULL DEFAULT 0,
+    applications_until INTEGER,
     panel_channel_id TEXT,
     panel_message_id TEXT
   )
@@ -16,12 +17,16 @@ db.exec(`
 
 const columns = db.prepare('PRAGMA table_info(clan_config)').all().map(column => column.name);
 
-if (!columns.includes('panel_channel_id')) {
-  db.exec('ALTER TABLE clan_config ADD COLUMN panel_channel_id TEXT');
-}
+const migrations = {
+  panel_channel_id: 'ALTER TABLE clan_config ADD COLUMN panel_channel_id TEXT',
+  panel_message_id: 'ALTER TABLE clan_config ADD COLUMN panel_message_id TEXT',
+  applications_until: 'ALTER TABLE clan_config ADD COLUMN applications_until INTEGER'
+};
 
-if (!columns.includes('panel_message_id')) {
-  db.exec('ALTER TABLE clan_config ADD COLUMN panel_message_id TEXT');
+for (const [column, statement] of Object.entries(migrations)) {
+  if (!columns.includes(column)) {
+    db.exec(statement);
+  }
 }
 
 function getConfig(guildId) {
@@ -50,6 +55,11 @@ function setApplicationsEnabled(guildId, enabled) {
   db.prepare('UPDATE clan_config SET applications_enabled = ? WHERE guild_id = ?').run(enabled ? 1 : 0, guildId);
 }
 
+function setApplicationsUntil(guildId, timestamp) {
+  getConfig(guildId);
+  db.prepare('UPDATE clan_config SET applications_until = ? WHERE guild_id = ?').run(timestamp, guildId);
+}
+
 function setPanelMessage(guildId, channelId, messageId) {
   getConfig(guildId);
   db.prepare('UPDATE clan_config SET panel_channel_id = ?, panel_message_id = ? WHERE guild_id = ?')
@@ -66,6 +76,7 @@ module.exports = {
   setCurrentClan,
   setJoinPrice,
   setApplicationsEnabled,
+  setApplicationsUntil,
   setPanelMessage,
   clearPanelMessage
 };
