@@ -240,11 +240,17 @@ mcBot.on('messagestr', async (message) => {
 
   insertVerificationStmt.run(discordId, mcName, Date.now());
 
-  if (client.isReady()) {
+if (client.isReady()) {
     try {
       const guild = client.guilds.cache.get(process.env.GUILD_ID)
         || await client.guilds.fetch(process.env.GUILD_ID);
+
+      console.log('[VERIFY] Guild gefunden:', guild?.id, guild?.name);
+      console.log('[VERIFY] Nickname-Vorschlag:', `${guild.members.me?.displayName} ->`, `${guild.members.cache.get(discordId)?.user.username} (${mcName})`);
+
       const member = await guild.members.fetch(discordId);
+
+      console.log('[VERIFY] Member gefunden:', member.user.username, '| höchste Rolle:', member.roles.highest.name, '| Bot-Rolle:', guild.members.me?.roles.highest.name, '| Owner:', member.id === guild.ownerId);
 
       let nickname = `${member.user.username} (${mcName})`;
       if (nickname.length > 32) nickname = nickname.slice(0, 32);
