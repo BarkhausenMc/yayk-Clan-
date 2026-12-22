@@ -22,6 +22,7 @@ const {
 
 const {
   getConfig,
+  getEnabledConfigs,
   setCurrentClan,
   setJoinPrice,
   setApplicationsEnabled,
@@ -38,10 +39,6 @@ const client = new Client({
     GatewayIntentBits.GuildMessages,
     GatewayIntentBits.MessageContent
   ]
-});
-
-client.once(Events.ClientReady, () => {
-  console.log(`Logged in as: ${client.user.tag}`);
 });
 
 const CLANS = ['yayk main', 'yayk0', 'yayk1', 'yayk2', 'yayk3', 'yayk4', 'yayk5', 'TRADE'];
@@ -73,6 +70,7 @@ const AUTHORIZED_USER_IDS = [
 ];
 
 const pendingApplications = new Map();
+const expiryTimers = new Map();
 
 function log(...args) {
   console.log(`[${new Date().toISOString()}]`, ...args);
@@ -163,7 +161,7 @@ function buildInfoPanel(config, enabled) {
           ? '## Bewerbungen wieder geöffnet\nDie Clan-Bewerbung ist ab sofort wieder aktiv. Ihr könnt euch jetzt über das Panel bewerben.\n\n' +
             `**Clan:** ${clan}\n` +
             `**Beitrittspreis:** ${formatPrice(config.join_price)}${until}`
-          : '## Bewerbungen geschlossen\nDie Clan-Bewerbung ist vorübergehend deaktiviert. Ihr könnt euch aktuell nicht bewerben.'
+          : '## Bewerbungen geschlossen\nDie Clan-Bewerbung ist beendet. Ihr könnt euch aktuell nicht mehr bewerben.'
       )
     );
 
@@ -193,6 +191,81 @@ async function updatePanel(guildId) {
   }
 }
 
+async function sendInfoPanel(guildId, enabled) {
+  const config = getConfig(guildId);
+
+  if (!config.panel_channel_id) return;
+
+  try {
+    const channel = await client.channels.fetch(config.panel_channel_id);
+
+    if (!channel || !channel.isTextBased()) return;
+
+    await channel.send({
+      components: [buildInfoPanel(config, enabled)],
+      flags: MessageFlags.IsComponentsV2
+    });
+
+    log(`Info-Panel gesendet (Guild ${guildId}).`);
+  } catch (error) {
+    log(`Info-Panel konnte nicht gesendet werden (Guild ${guildId}): ${error.message}`);
+  }
+}
+
+async function expireApplications(guildId) {
+  const config = getConfig(guildId);
+
+  if (config.applications_enabled !== 1) return;
+
+  setApplicationsEnabled(guildId, false);
+  log(`Bewerbungsphase abgelaufen – automatisch deaktiviert (Guild ${guildId}).`);
+
+  await updatePanel(guildId);
+  await sendInfoPanel(guildId, false);
+}
+
+function scheduleExpiry(guildId) {
+  const existing = expiryTimers.get(guildId);
+
+  if (existing) {
+    clearTimeout(existing);
+    expiryTimers.delete(guildId);
+  }
+
+  const config = getConfig(guildId);
+
+  if (config.applications_enabled !== 1 || !config.applications_until) return;
+
+  const remaining = config.applications_until - Date.now();
+
+  if (remaining <= 0) {
+    expireApplications(guildId);
+    return;
+  }
+
+  const delay = Math.min(remaining, 2_000_000_000);
+
+  const timer = setTimeout(() => {
+    if (getConfig(guildId).applications_until - Date.now() > 2_000_000_000) {
+      scheduleExpiry(guildId);
+    } else {
+      expiryTimers.delete(guildId);
+      expireApplications(guildId);
+    }
+  }, delay);
+
+  expiryTimers.set(guildId, timer);
+  log(`Ablauf-Timer gesetzt für Guild ${guildId} (${new Date(config.applications_until).toISOString()}).`);
+}
+
+client.once(Events.ClientReady, () => {
+  console.log(`Logged in as: ${client.user.tag}`);
+
+  for (const config of getEnabledConfigs()) {
+    scheduleExpiry(config.guild_id);
+  }
+});
+
 function buildApplicationModalOne() {
   return new ModalBuilder()
     .setCustomId('clan_apply_modal_1')
@@ -200,45 +273,53 @@ function buildApplicationModalOne() {
     .addComponents(
       new ActionRowBuilder().addComponents(
         new TextInputBuilder()
-          .setCustomId('clan_reason')
-          .setLabel('Clan + kurzer Grund')
-          .setPlaceholder('z.B. yayk2 - weil ich dort Freunde habe')
-          .setStyle(TextInputStyle.Short)
-          .setRequired(true)
-          .setMaxLength(100)
-      ),
-      new ActionRowBuilder().addComponents(
-        new TextInputBuilder()
           .setCustomId('names')
           .setLabel('Ingame-Name und Twitch-Name')
-          .setPlaceholder('z.B. JSK1905 / JSK1905')
+          .setPlaceholder('z.B. Ingame: JSK1905 | Twitch: jsk1905')
           .setStyle(TextInputStyle.Short)
           .setRequired(true)
+          .setMinLength(3)
           .setMaxLength(100)
       ),
       new ActionRowBuilder().addComponents(
         new TextInputBuilder()
           .setCustomId('age')
           .setLabel('Alter')
+          .setPlaceholder('z.B. 16')
           .setStyle(TextInputStyle.Short)
           .setRequired(true)
-          .setMaxLength(10)
+          .setMinLength(1)
+          .setMaxLength(3)
       ),
       new ActionRowBuilder().addComponents(
         new TextInputBuilder()
           .setCustomId('wealth')
           .setLabel('Gesamtvermögen')
+          .setPlaceholder('z.B. 150m (Gesamtwert aller Items + Geld)')
           .setStyle(TextInputStyle.Short)
           .setRequired(true)
+          .setMinLength(1)
           .setMaxLength(50)
       ),
       new ActionRowBuilder().addComponents(
         new TextInputBuilder()
           .setCustomId('playtime')
           .setLabel('Gesamtspielzeit')
+          .setPlaceholder('z.B. 450 Stunden')
           .setStyle(TextInputStyle.Short)
           .setRequired(true)
+          .setMinLength(1)
           .setMaxLength(50)
+      ),
+      new ActionRowBuilder().addComponents(
+        new TextInputBuilder()
+          .setCustomId('activity')
+          .setLabel('Aktivität im Clan')
+          .setPlaceholder('z.B. Wie oft bist du online? Wie beteiligst du dich (Events, Grinding, Farming, PvP)?')
+          .setStyle(TextInputStyle.Paragraph)
+          .setRequired(true)
+          .setMinLength(3)
+          .setMaxLength(500)
       )
     );
 }
@@ -252,14 +333,17 @@ function buildApplicationModalTwo() {
         new TextInputBuilder()
           .setCustomId('strengths')
           .setLabel('Stärken & Schwächen')
+          .setPlaceholder('z.B. Stärken: PvP, Farmen, Kommunikation | Schwächen: Geduld, Bauen')
           .setStyle(TextInputStyle.Paragraph)
           .setRequired(true)
+          .setMinLength(3)
           .setMaxLength(500)
       ),
       new ActionRowBuilder().addComponents(
         new TextInputBuilder()
           .setCustomId('previous_clans')
           .setLabel('Vorherige Clans (optional)')
+          .setPlaceholder('z.B. yayk3, andere Clans – oder leer lassen')
           .setStyle(TextInputStyle.Short)
           .setRequired(false)
           .setMaxLength(200)
@@ -268,27 +352,34 @@ function buildApplicationModalTwo() {
         new TextInputBuilder()
           .setCustomId('character')
           .setLabel('Etwas zur Person / Charakter')
+          .setPlaceholder('z.B. Wie bist du drauf? Wie gehst du mit anderen um? Hobbies außerhalb von Minecraft?')
           .setStyle(TextInputStyle.Paragraph)
           .setRequired(true)
-          .setMaxLength(500)
-      ),
-      new ActionRowBuilder().addComponents(
-        new TextInputBuilder()
-          .setCustomId('activity')
-          .setLabel('Aktivität im Clan')
-          .setStyle(TextInputStyle.Paragraph)
-          .setRequired(true)
-          .setMaxLength(500)
-      ),
-      new ActionRowBuilder().addComponents(
-        new TextInputBuilder()
-          .setCustomId('why')
-          .setLabel('Warum genau dieser Clan')
-          .setStyle(TextInputStyle.Paragraph)
-          .setRequired(true)
+          .setMinLength(3)
           .setMaxLength(500)
       )
     );
+}
+
+function buildApplicationThreadMessage(application, userId) {
+  const container = new ContainerBuilder()
+    .setAccentColor(0x6d4aff)
+    .addTextDisplayComponents(
+      new TextDisplayBuilder().setContent('## Neue Clan-Bewerbung'),
+      new TextDisplayBuilder().setContent(`<@${userId}> – Bewerbung eingegangen.`),
+      new TextDisplayBuilder().setContent(
+        `**Ingame-Name / Twitch-Name:** ${application.names}\n` +
+        `**Alter:** ${application.age}\n` +
+        `**Gesamtvermögen:** ${application.wealth}\n` +
+        `**Gesamtspielzeit:** ${application.playtime}`
+      ),
+      new TextDisplayBuilder().setContent(`**Aktivität im Clan:**\n${application.activity}`),
+      new TextDisplayBuilder().setContent(`**Stärken & Schwächen:**\n${application.strengths}`),
+      new TextDisplayBuilder().setContent(`**Vorherige Clans:** ${application.previousClans || '(keine Angabe)'}`),
+      new TextDisplayBuilder().setContent(`**Zur Person / Charakter:**\n${application.character}`)
+    );
+
+  return container;
 }
 
 client.on(Events.InteractionCreate, async (interaction) => {
@@ -312,11 +403,11 @@ client.on(Events.InteractionCreate, async (interaction) => {
 
   if (interaction.isModalSubmit() && interaction.customId === 'clan_apply_modal_1') {
     pendingApplications.set(interaction.user.id, {
-      clanReason: interaction.fields.getTextInputValue('clan_reason'),
       names: interaction.fields.getTextInputValue('names'),
       age: interaction.fields.getTextInputValue('age'),
       wealth: interaction.fields.getTextInputValue('wealth'),
-      playtime: interaction.fields.getTextInputValue('playtime')
+      playtime: interaction.fields.getTextInputValue('playtime'),
+      activity: interaction.fields.getTextInputValue('activity')
     });
 
     log(`Modal 1 abgeschickt von ${interaction.user.tag}:`, pendingApplications.get(interaction.user.id));
@@ -331,19 +422,66 @@ client.on(Events.InteractionCreate, async (interaction) => {
       ...first,
       strengths: interaction.fields.getTextInputValue('strengths'),
       previousClans: interaction.fields.getTextInputValue('previous_clans') || '(keine Angabe)',
-      character: interaction.fields.getTextInputValue('character'),
-      activity: interaction.fields.getTextInputValue('activity'),
-      why: interaction.fields.getTextInputValue('why')
+      character: interaction.fields.getTextInputValue('character')
     };
 
     pendingApplications.delete(interaction.user.id);
 
     log(`Bewerbung abgeschickt von ${interaction.user.tag} (${interaction.user.id}):`, application);
 
-    return interaction.reply({
-      content: 'Danke für deine Bewerbung! Sie wird vom Clan Leader geprüft.',
-      flags: MessageFlags.Ephemeral
-    });
+    try {
+      const channel = interaction.channel;
+
+      const thread = await channel.threads.create({
+        name: `Bewerbung - ${interaction.user.username}`.slice(0, 100),
+        type: ChannelType.PrivateThread,
+        autoArchiveDuration: 10080,
+        invitable: false,
+        reason: `Clan-Bewerbung von ${interaction.user.tag}`
+      });
+
+      await thread.members.add(interaction.user.id);
+
+      const leaderRoleIds = Object.values(CLAN_LEADER_ROLES).filter(Boolean);
+      const mentions = leaderRoleIds.map(id => `<@&${id}>`).join(' ');
+
+      await thread.send({
+        components: [
+          new ContainerBuilder()
+            .setAccentColor(0x6d4aff)
+            .addTextDisplayComponents(
+              new TextDisplayBuilder().setContent(mentions ? `Zur Prüfung: ${mentions}` : 'Zur Prüfung:'),
+              new TextDisplayBuilder().setContent('## Neue Clan-Bewerbung'),
+              new TextDisplayBuilder().setContent(`<@${interaction.user.id}> – Bewerbung eingegangen.`),
+              new TextDisplayBuilder().setContent(
+                `**Ingame-Name / Twitch-Name:** ${application.names}\n` +
+                `**Alter:** ${application.age}\n` +
+                `**Gesamtvermögen:** ${application.wealth}\n` +
+                `**Gesamtspielzeit:** ${application.playtime}`
+              ),
+              new TextDisplayBuilder().setContent(`**Aktivität im Clan:**\n${application.activity}`),
+              new TextDisplayBuilder().setContent(`**Stärken & Schwächen:**\n${application.strengths}`),
+              new TextDisplayBuilder().setContent(`**Vorherige Clans:** ${application.previousClans}`),
+              new TextDisplayBuilder().setContent(`**Zur Person / Charakter:**\n${application.character}`)
+            )
+        ],
+        flags: MessageFlags.IsComponentsV2
+      });
+
+      log(`Privater Thread ${thread.id} für Bewerbung von ${interaction.user.tag} erstellt.`);
+
+      return interaction.reply({
+        content: `Danke für deine Bewerbung! Sie wird im Thread <#${thread.id}> vom Clan Leader geprüft.`,
+        flags: MessageFlags.Ephemeral
+      });
+    } catch (error) {
+      log(`Thread konnte nicht erstellt werden: ${error.message}`);
+
+      return interaction.reply({
+        content: 'Deine Bewerbung konnte nicht eingereicht werden. Bitte melde dich beim Clan Leader.',
+        flags: MessageFlags.Ephemeral
+      });
+    }
   }
 
   if (!interaction.isChatInputCommand()) return;
@@ -445,6 +583,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
 
     const until = Date.now() + duration;
     setApplicationsUntil(guildId, until);
+    scheduleExpiry(guildId);
     log(`Bewerbungsphase bis ${new Date(until).toISOString()} gesetzt (Guild ${guildId}).`);
     const updated = await updatePanel(guildId);
 
@@ -460,6 +599,18 @@ client.on(Events.InteractionCreate, async (interaction) => {
     const enabled = option == null ? config.applications_enabled !== 1 : option;
 
     setApplicationsEnabled(guildId, enabled);
+
+    if (enabled) {
+      scheduleExpiry(guildId);
+    } else {
+      const timer = expiryTimers.get(guildId);
+
+      if (timer) {
+        clearTimeout(timer);
+        expiryTimers.delete(guildId);
+      }
+    }
+
     log(`Bewerbung ${enabled ? 'aktiviert' : 'deaktiviert'} (Guild ${guildId}).`);
     await updatePanel(guildId);
 
@@ -468,12 +619,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
       flags: MessageFlags.Ephemeral
     });
 
-    const updatedConfig = getConfig(guildId);
-
-    return interaction.channel.send({
-      components: [buildInfoPanel(updatedConfig, enabled)],
-      flags: MessageFlags.IsComponentsV2
-    });
+    return sendInfoPanel(guildId, enabled);
   }
 });
 

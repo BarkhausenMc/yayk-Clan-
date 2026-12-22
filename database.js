@@ -40,6 +40,10 @@ function getConfig(guildId) {
   return config;
 }
 
+function getEnabledConfigs() {
+  return db.prepare('SELECT * FROM clan_config WHERE applications_enabled = 1').all();
+}
+
 function setCurrentClan(guildId, clan) {
   getConfig(guildId);
   db.prepare('UPDATE clan_config SET current_clan = ? WHERE guild_id = ?').run(clan, guildId);
@@ -73,6 +77,7 @@ function clearPanelMessage(guildId) {
 
 module.exports = {
   getConfig,
+  getEnabledConfigs,
   setCurrentClan,
   setJoinPrice,
   setApplicationsEnabled,
