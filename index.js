@@ -198,13 +198,18 @@ mcBot.on('error', (error) => {
   console.error('[MC]', error);
 });
 
-mcBot.on('whisper', async (username, message) => {
-  if (!username || username === mcBot.username) return;
-
-  const match = String(message).trim().toUpperCase().match(/[A-Z0-9]{6}/);
+mcBot.on('messagestr', async (message) => {
+  const match = message.match(/^\[Nachricht\]\s*(\S+)\s*->\s*Du:\s*(.+)$/);
   if (!match) return;
 
-  const code = match[0];
+  const username = match[1];
+  const content = match[2].trim();
+  if (!username || username === mcBot.username) return;
+
+  const codeMatch = content.toUpperCase().match(/[A-Z0-9]{6}/);
+  if (!codeMatch) return;
+
+  const code = codeMatch[0];
   const row = getCodeStmt.get(code);
   if (!row) {
     mcBot.whisper(username, 'Dieser Code ist ungültig oder abgelaufen.');
