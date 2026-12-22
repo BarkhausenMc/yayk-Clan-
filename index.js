@@ -1,5 +1,9 @@
 require('dotenv').config();
 
+const crypto = require('crypto');
+const Database = require('better-sqlite3');
+const mineflayer = require('mineflayer');
+
 const {
   Client,
   GatewayIntentBits,
@@ -69,5 +73,170 @@ const AUTHORIZED_USER_IDS = [
   '1300411222126100542'
 ];
 
+const VERIFY_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const VERIFY_CODE_LENGTH = 6;
+const VERIFY_CODE_TTL_MS = 10 * 60 * 1000;
+
+const verifyDb = new Database('verify.db');
+verifyDb.pragma('journal_mode = WAL');
+verifyDb.exec(`
+CREATE TABLE IF NOT EXISTS verify_codes (
+  code TEXT PRIMARY KEY,
+  discord_id TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  expires_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS verifications (
+  discord_id TEXT PRIMARY KEY,
+  mc_name TEXT NOT NULL COLLATE NOCASE UNIQUE,
+  verified_at INTEGER NOT NULL
+);
+`);
+
+const insertCodeStmt = verifyDb.prepare('INSERT INTO verify_codes (code, discord_id, created_at, expires_at) VALUES (?, ?, ?, ?)');
+const getCodeStmt = verifyDb.prepare('SELECT * FROM verify_codes WHERE code = ?');
+const deleteCodeStmt = verifyDb.prepare('DELETE FROM verify_codes WHERE code = ?');
+const deleteCodesForDiscordStmt = verifyDb.prepare('DELETE FROM verify_codes WHERE discord_id = ?');
+const deleteExpiredCodesStmt = verifyDb.prepare('DELETE FROM verify_codes WHERE expires_at < ?');
+
+const insertVerificationStmt = verifyDb.prepare('INSERT INTO verifications (discord_id, mc_name, verified_at) VALUES (?, ?, ?)');
+const getVerificationByDiscordStmt = verifyDb.prepare('SELECT * FROM verifications WHERE discord_id = ?');
+const getVerificationByMcStmt = verifyDb.prepare('SELECT * FROM verifications WHERE mc_name = ?');
+
+function generateVerifyCode() {
+  let code = '';
+  for (let i = 0; i < VERIFY_CODE_LENGTH; i++) {
+    code += VERIFY_ALPHABET[crypto.randomInt(VERIFY_ALPHABET.length)];
+  }
+  return code;
+}
+
+client.on(Events.InteractionCreate, async (interaction) => {
+  if (!interaction.isChatInputCommand()) return;
+  if (interaction.commandName !== 'verify') return;
+
+  try {
+    const discordId = interaction.user.id;
+
+    const existing = getVerificationByDiscordStmt.get(discordId);
+    if (existing) {
+      await interaction.reply({
+        content: `Dein Discord-Account ist bereits mit dem Minecraft-Account **${existing.mc_name}** verknüpft.`,
+        flags: MessageFlags.Ephemeral
+      });
+      return;
+    }
+
+    if (!mcBot || !mcBot.entity) {
+      await interaction.reply({
+        content: 'Der Minecraft-Bot ist aktuell nicht online. Versuche es bitte später erneut.',
+        flags: MessageFlags.Ephemeral
+      });
+      return;
+    }
+
+    const now = Date.now();
+    deleteExpiredCodesStmt.run(now);
+    deleteCodesForDiscordStmt.run(discordId);
+
+    const code = generateVerifyCode();
+    insertCodeStmt.run(code, discordId, now, now + VERIFY_CODE_TTL_MS);
+
+    await interaction.reply({
+      content: `Schreibe dem Minecraft-Bot im Spiel folgenden Befehl:\n\`\`\`/msg ${mcBot.username} ${code}\`\`\`\nDer Code **${code}** ist 10 Minuten gültig.`,
+      flags: MessageFlags.Ephemeral
+    });
+  } catch (error) {
+    console.error(error);
+    if (interaction.replied || interaction.deferred) {
+      await interaction.followUp({ content: 'Es ist ein Fehler aufgetreten. Versuche es bitte erneut.', flags: MessageFlags.Ephemeral }).catch(() => {});
+    } else {
+      await interaction.reply({ content: 'Es ist ein Fehler aufgetreten. Versuche es bitte erneut.', flags: MessageFlags.Ephemeral }).catch(() => {});
+    }
+  }
+});
+
+const mcBot = mineflayer.createBot({
+  host: 'hugosmp.net',
+  port: 25565,
+  username: 'JSK1905',
+  auth: 'microsoft',
+  version: '1.21.4'
+});
+
+mcBot._client.on('add_resource_pack', (data) => {
+  console.log(`Accept Server-Resource-Pack. url: ${data.url} , uuid: ${data.uuid}`);
+  mcBot._client.write('resource_pack_receive', { uuid: data.uuid, result: 3 });
+  mcBot._client.write('resource_pack_receive', { uuid: data.uuid, result: 0 });
+});
+
+mcBot.on('kicked', (reason) => {
+  console.log('bot kicked!', reason);
+});
+
+mcBot.on('error', (error) => {
+  console.error('[MC]', error);
+});
+
+mcBot.on('whisper', async (username, message) => {
+  if (!username || username === mcBot.username) return;
+
+  const match = String(message).trim().toUpperCase().match(/[A-Z0-9]{6}/);
+  if (!match) return;
+
+  const code = match[0];
+  const row = getCodeStmt.get(code);
+  if (!row) {
+    mcBot.whisper(username, 'Dieser Code ist ungültig oder abgelaufen.');
+    return;
+  }
+
+  deleteCodeStmt.run(code);
+
+  if (row.expires_at < Date.now()) {
+    mcBot.whisper(username, 'Dieser Code ist abgelaufen. Erstelle auf Discord mit /verify einen neuen.');
+    return;
+  }
+
+  const discordId = row.discord_id;
+  const mcName = username;
+
+  const mcTaken = getVerificationByMcStmt.get(mcName);
+  if (mcTaken && mcTaken.discord_id !== discordId) {
+    mcBot.whisper(username, 'Dieser Minecraft-Account ist bereits mit einem anderen Discord-Account verknüpft.');
+    return;
+  }
+
+  const discordTaken = getVerificationByDiscordStmt.get(discordId);
+  if (discordTaken) {
+    mcBot.whisper(username, `Dein Discord-Account ist bereits mit ${discordTaken.mc_name} verknüpft.`);
+    return;
+  }
+
+  insertVerificationStmt.run(discordId, mcName, Date.now());
+
+  if (client.isReady()) {
+    try {
+      const guild = client.guilds.cache.get(process.env.GUILD_ID)
+        || await client.guilds.fetch(process.env.GUILD_ID);
+      const member = await guild.members.fetch(discordId);
+
+      let nickname = `${member.user.username} (${mcName})`;
+      if (nickname.length > 32) nickname = nickname.slice(0, 32);
+
+      try {
+        await member.setNickname(nickname, 'Minecraft verify');
+      } catch (error) {
+        console.error('Nickname konnte nicht gesetzt werden:', error.message);
+      }
+
+      member.send(`Dein Minecraft-Account **${mcName}** wurde erfolgreich mit deinem Discord-Account verknüpft.`).catch(() => {});
+    } catch (error) {
+      console.error('Member konnte nicht geladen werden:', error.message);
+    }
+  }
+
+  mcBot.whisper(username, 'Erfolgreich! Dein Minecraft-Account wurde mit deinem Discord-Account verknüpft.');
+});
 
 client.login(process.env.DISCORD_BOT_TOKEN);
