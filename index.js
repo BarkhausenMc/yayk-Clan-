@@ -174,6 +174,26 @@ mcBot.on('kicked', (reason) => {
   console.log('bot kicked!', reason);
 });
 
+mcBot.on('login', () => {
+  console.log('[MC] eingeloggt als', mcBot.username);
+});
+
+mcBot.on('spawn', () => {
+  console.log('[MC] gespawnt');
+});
+
+mcBot.on('messagestr', (message, position, sender, verified, rawMsg) => {
+  console.log('[MC MSG]', JSON.stringify({ message, position, sender, rawMsg }));
+});
+
+mcBot.on('chat', (username, message) => {
+  console.log('[MC CHAT]', username, message);
+});
+
+mcBot.on('whisper', (username, message) => {
+  console.log('[MC WHISPER]', username, message);
+});
+
 mcBot.on('error', (error) => {
   console.error('[MC]', error);
 });
