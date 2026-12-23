@@ -342,28 +342,28 @@ function createClanBewerbungModal() {
 
     const nameInput = new TextInputBuilder()
         .setCustomId('ingame+twitchName')
-        .setLabel('Wie lautet dein Minecraft und Twitch Name?')
+        .setLabel('Minecraft- und Twitch-Name')
         .setPlaceholder('Format: PHOENIX318 | phoenix_318_')
         .setStyle(TextInputStyle.Short)
         .setRequired(true);
 
     const generelInfoInput = new TextInputBuilder()
         .setCustomId('generelInfos')
-        .setLabel('Alter, Gesamtvermögen, Gesamtspielzeit & Vorherige Clans (optional)')
+        .setLabel('Alter, Vermögen, Spielzeit & Clans')
         .setPlaceholder('Format: 16 | 1,2b | 112h | vorheriger Clan')
         .setStyle(TextInputStyle.Short)
         .setRequired(true);
-      
+
     const furtherInfoInput = new TextInputBuilder()
         .setCustomId('furtherInfos')
-        .setLabel('Nenne deine Stärken & Schwächen, etwas über dich und wieso genau dieser Clan?')
+        .setLabel('Erzähle etwas über dich und deine Stärken')
         .setPlaceholder('Ich bin... Meine Stärken/Schwächen sind...')
         .setStyle(TextInputStyle.Paragraph)
         .setMinLength(50)
         .setMaxLength(500)
         .setRequired(true);
 
-    modal.addComponents(
+    clanbewerbungmodal.addComponents(
         new ActionRowBuilder().addComponents(nameInput),
         new ActionRowBuilder().addComponents(generelInfoInput),
         new ActionRowBuilder().addComponents(furtherInfoInput)
