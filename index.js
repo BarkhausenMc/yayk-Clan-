@@ -373,8 +373,6 @@ function createClanBewerbungModal() {
 }
 
 client.on(Events.InteractionCreate, async (interaction) => {
-  if (!interaction.isChatInputCommand()) return;
-
   try {
     if (interaction.commandName === 'verify') {
       await handleVerify(interaction);
