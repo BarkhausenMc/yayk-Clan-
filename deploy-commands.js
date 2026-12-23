@@ -67,11 +67,11 @@ const commands = [
         .addSubcommand(subcommand =>
             subcommand
                 .setName('bewerbungsphase')
-                .setDescription('Setzt das Ende der Bewerbungsphase (Europe/Berlin)')
+                .setDescription('Setzt die Dauer der Bewerbungsphase')
                 .addStringOption(option =>
                     option
-                        .setName('datum')
-                        .setDescription('Format: TT.MM.JJJJ HH:mm (z. B. 31.12.2026 23:59)')
+                        .setName('dauer')
+                        .setDescription('Dauer, z. B. 30m, 12h, 3d oder 1w')
                         .setRequired(true)
                 )
         )

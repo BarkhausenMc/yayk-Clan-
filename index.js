@@ -98,146 +98,189 @@ function infoContainer(text) {
 const V2_EPHEMERAL = MessageFlags.IsComponentsV2 | MessageFlags.Ephemeral;
 
 // ==========================================
-// BEWERBUNGSPHASE (Europe/Berlin)
+// BEWERBUNGSPHASE
 // ==========================================
 
-const BERLIN_TZ = 'Europe/Berlin';
+const expiryTimers = new Map();
 
-function getTimeZoneOffsetMs(utcMs, timeZone) {
-  const dtf = new Intl.DateTimeFormat('en-US', {
-    timeZone,
-    hour12: false,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit'
-  });
-
-  const parts = {};
-  for (const part of dtf.formatToParts(new Date(utcMs))) {
-    if (part.type !== 'literal') parts[part.type] = part.value;
-  }
-
-  const asUtc = Date.UTC(
-    Number(parts.year),
-    Number(parts.month) - 1,
-    Number(parts.day),
-    Number(parts.hour) % 24,
-    Number(parts.minute),
-    Number(parts.second)
-  );
-
-  return asUtc - utcMs;
+function log(...args) {
+  console.log(`[${new Date().toISOString()}]`, ...args);
 }
 
-function berlinToUtcMs(year, month, day, hour, minute) {
-  const guess = Date.UTC(year, month - 1, day, hour, minute);
-  const offset1 = getTimeZoneOffsetMs(guess, BERLIN_TZ);
-  let ts = guess - offset1;
-  const offset2 = getTimeZoneOffsetMs(ts, BERLIN_TZ);
-  if (offset2 !== offset1) ts = guess - offset2;
-  return ts;
+function parseDuration(input) {
+  const match = /^(\d+)\s*([mhdw])$/i.exec(input.trim());
+
+  if (!match) return null;
+
+  const amount = parseInt(match[1], 10);
+  const unit = match[2].toLowerCase();
+  const milliseconds = { m: 60e3, h: 3600e3, d: 86400e3, w: 604800e3 }[unit];
+
+  if (amount <= 0) return null;
+
+  return amount * milliseconds;
 }
 
-function parseBewerbungsphase(value) {
-  if (value === null || value === undefined) return null;
-
-  const raw = String(value).trim();
-  if (!raw) return null;
-
-  if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})$/i.test(raw)) {
-    const parsed = Date.parse(raw);
-    return Number.isNaN(parsed) ? null : parsed;
-  }
-
-  const iso = raw.match(/^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})/);
-  if (iso) {
-    return berlinToUtcMs(Number(iso[1]), Number(iso[2]), Number(iso[3]), Number(iso[4]), Number(iso[5]));
-  }
-
-  const isoDate = raw.match(/^(\d{4})-(\d{2})-(\d{2})$/);
-  if (isoDate) {
-    return berlinToUtcMs(Number(isoDate[1]), Number(isoDate[2]), Number(isoDate[3]), 23, 59);
-  }
-
-  const de = raw.match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})(?:\s+(\d{1,2}):(\d{2}))?$/);
-  if (de) {
-    const hour = de[4] !== undefined ? Number(de[4]) : 23;
-    const minute = de[5] !== undefined ? Number(de[5]) : 59;
-
-    if (hour > 23 || minute > 59) return null;
-
-    return berlinToUtcMs(Number(de[3]), Number(de[2]), Number(de[1]), hour, minute);
-  }
-
-  return null;
+function isPhaseOpen(config) {
+  if (config.applications_enabled !== 1) return false;
+  if (config.applications_until && config.applications_until < Date.now()) return false;
+  return true;
 }
 
-function toBerlinIsoString(utcMs) {
-  const dtf = new Intl.DateTimeFormat('en-CA', {
-    timeZone: BERLIN_TZ,
-    hour12: false,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit'
-  });
-
-  const parts = {};
-  for (const part of dtf.formatToParts(new Date(utcMs))) {
-    if (part.type !== 'literal') parts[part.type] = part.value;
-  }
-
-  const hour = parts.hour === '24' ? '00' : parts.hour;
-
-  return `${parts.year}-${parts.month}-${parts.day}T${hour}:${parts.minute}`;
-}
-
-function formatBerlinDate(utcMs) {
-  return new Intl.DateTimeFormat('de-DE', {
-    timeZone: BERLIN_TZ,
-    day: '2-digit',
-    month: '2-digit',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit'
-  }).format(new Date(utcMs));
-}
-
-function describeBewerbungsphase(value) {
-  const ts = parseBewerbungsphase(value);
-  return ts !== null ? `${formatBerlinDate(ts)} Uhr` : value;
-}
-
-function getBewerbungsStatus(config) {
-  const deadline = parseBewerbungsphase(config.bewerbungsphase);
-  const expired = deadline !== null && Date.now() >= deadline;
-  const open = Boolean(config.applications_enabled) && !expired;
-
-  return { open, expired, deadline };
-}
-
-async function checkBewerbungsphase() {
+function buildClanBewerbungsContainer() {
   const config = getConfig();
-  if (!config.applications_enabled) return;
+  const enabled = isPhaseOpen(config);
+  const until = config.applications_until
+    ? `\n**Bewerbungen bis:** <t:${Math.floor(config.applications_until / 1000)}:f> (<t:${Math.floor(config.applications_until / 1000)}:R>)`
+    : '';
 
-  const deadline = parseBewerbungsphase(config.bewerbungsphase);
-  if (deadline === null || Date.now() < deadline) return;
+  return new ContainerBuilder()
+    .setAccentColor(enabled ? 0x57F287 : 0xED4245)
+    .addTextDisplayComponents(
+      new TextDisplayBuilder().setContent('## yayk Clan Bewerbung'),
+      new TextDisplayBuilder().setContent(
+        'Möchtest du einem unserer Clans beitreten? Dann bewirb dich jetzt!\n\n' +
+        `**Clan:** ${config.clan}\n` +
+        `**Preis:** ${config.preis}${until}\n` +
+        `**Status:** ${enabled ? 'Bewerbungen geöffnet' : 'Bewerbungen geschlossen'}`
+      )
+    )
+    .addSeparatorComponents(
+      new SeparatorBuilder()
+    )
+    .addActionRowComponents(
+      new ActionRowBuilder().addComponents(
+        new ButtonBuilder()
+          .setCustomId('clan_bewerbung_start')
+          .setLabel('Jetzt bewerben')
+          .setStyle(ButtonStyle.Success)
+          .setDisabled(!enabled)
+      )
+    );
+}
+
+function buildInfoContainer(enabled) {
+  const config = getConfig();
+  const until = config.applications_until
+    ? `\n**Bewerbungen bis:** <t:${Math.floor(config.applications_until / 1000)}:f> (<t:${Math.floor(config.applications_until / 1000)}:R>)`
+    : '';
+
+  return new ContainerBuilder()
+    .setAccentColor(enabled ? 0x57F287 : 0xED4245)
+    .addTextDisplayComponents(
+      new TextDisplayBuilder().setContent(
+        enabled
+          ? '## Bewerbungen wieder geöffnet\nDie Clan-Bewerbung ist ab sofort wieder aktiv. Ihr könnt euch jetzt über das Panel bewerben.\n\n' +
+            `**Clan:** ${config.clan}\n` +
+            `**Preis:** ${config.preis}${until}`
+          : '## Bewerbungen geschlossen\nDie Clan-Bewerbung ist beendet. Ihr könnt euch aktuell nicht mehr bewerben.'
+      )
+    );
+}
+
+async function updateClanBewerbungsPanel() {
+  const config = getConfig();
+
+  if (!config.panel_channel_id || !config.panel_message_id) {
+    return false;
+  }
+
+  try {
+    const channel = await client.channels.fetch(config.panel_channel_id);
+
+    if (!channel || !channel.isTextBased()) {
+      return false;
+    }
+
+    const message = await channel.messages.fetch(config.panel_message_id);
+
+    await message.edit({
+      flags: MessageFlags.IsComponentsV2,
+      components: [buildClanBewerbungsContainer()]
+    });
+
+    log('Panel aktualisiert.');
+    return true;
+  } catch (error) {
+    log(`Panel konnte nicht aktualisiert werden: ${error.message}`);
+    clearPanelMessage();
+    return false;
+  }
+}
+
+async function sendInfoPanel(enabled) {
+  const config = getConfig();
+
+  if (!config.panel_channel_id) return;
+
+  try {
+    const channel = await client.channels.fetch(config.panel_channel_id);
+
+    if (!channel || !channel.isTextBased()) return;
+
+    await channel.send({
+      flags: MessageFlags.IsComponentsV2,
+      components: [buildInfoContainer(enabled)]
+    });
+
+    log('Info-Panel gesendet.');
+  } catch (error) {
+    log(`Info-Panel konnte nicht gesendet werden: ${error.message}`);
+  }
+}
+
+async function expireApplications() {
+  const config = getConfig();
+
+  if (config.applications_enabled !== 1) return;
 
   setApplicationsEnabled(false);
+  log('Bewerbungsphase abgelaufen – automatisch deaktiviert.');
+
   await updateClanBewerbungsPanel();
-  console.log('[CLAN PANEL] Bewerbungsphase abgelaufen – Bewerbungen automatisch geschlossen.');
+  await sendInfoPanel(false);
 }
 
-setInterval(() => {
-  checkBewerbungsphase().catch((error) => console.error('[CLAN PANEL]', error));
-}, 30 * 1000);
+function scheduleExpiry() {
+  const existing = expiryTimers.get('main');
+
+  if (existing) {
+    clearTimeout(existing);
+    expiryTimers.delete('main');
+  }
+
+  const config = getConfig();
+
+  if (config.applications_enabled !== 1 || !config.applications_until) return;
+
+  const remaining = config.applications_until - Date.now();
+
+  if (remaining <= 0) {
+    expireApplications();
+    return;
+  }
+
+  const delay = Math.min(remaining, 2_000_000_000);
+
+  const timer = setTimeout(() => {
+    if (getConfig().applications_until - Date.now() > 2_000_000_000) {
+      scheduleExpiry();
+    } else {
+      expiryTimers.delete('main');
+      expireApplications();
+    }
+  }, delay);
+
+  expiryTimers.set('main', timer);
+  log(`Ablauf-Timer gesetzt (${new Date(config.applications_until).toISOString()}).`);
+}
 
 client.once(Events.ClientReady, () => {
-  checkBewerbungsphase().catch((error) => console.error('[CLAN PANEL]', error));
+  console.log(`Logged in as: ${client.user.tag}`);
+
+  for (const config of getEnabledConfigs()) {
+    scheduleExpiry();
+  }
 });
 
 function generateVerifyCode() {
@@ -336,72 +379,6 @@ async function handleUnverify(interaction) {
   });
 }
 
-function createClanBewerbungsContainer() {
-    const config = getConfig();
-    const { open, deadline } = getBewerbungsStatus(config);
-    const deadlineText = deadline !== null
-        ? `${formatBerlinDate(deadline)} Uhr`
-        : config.bewerbungsphase;
-
-    return new ContainerBuilder()
-        .addTextDisplayComponents(
-            new TextDisplayBuilder().setContent(
-                '# yayk Clan Bewerbung'
-            )
-        )
-        .addSeparatorComponents(new SeparatorBuilder())
-        .addTextDisplayComponents(
-            new TextDisplayBuilder().setContent(
-                `**Clan:** ${config.clan}\n` +
-                `**Preis:** ${config.preis}\n` +
-                `**Bewerbungsphase schließt in:** ${deadlineText}\n\n` +
-                `**Bewerbungsstatus:** ${open ? '🟢 Geöffnet' : '🔴 Geschlossen'}`
-            )
-        )
-        .addSeparatorComponents(new SeparatorBuilder())
-        .addActionRowComponents(
-            new ActionRowBuilder().addComponents(
-                new ButtonBuilder()
-                    .setCustomId('clan_bewerbung_start')
-                    .setLabel('Jetzt bewerben')
-                    .setStyle(ButtonStyle.Success)
-                    .setDisabled(!open)
-            )
-        );
-}
-
-async function updateClanBewerbungsPanel() {
-    const config = getConfig();
-
-    if (!config.panel_channel_id || !config.panel_message_id) {
-        return false;
-    }
-
-    try {
-        const channel = await client.channels.fetch(
-            config.panel_channel_id
-        );
-
-        if (!channel || !channel.isTextBased()) {
-            return false;
-        }
-
-        const message = await channel.messages.fetch(
-            config.panel_message_id
-        );
-
-        await message.edit({
-            flags: MessageFlags.IsComponentsV2,
-            components: [createClanBewerbungsContainer()]
-        });
-
-        return true;
-    } catch (error) {
-        console.error('[CLAN PANEL] Aktualisierung fehlgeschlagen:', error);
-        return false;
-    }
-}
-
 client.on(Events.InteractionCreate, async (interaction) => {
   if (!interaction.isChatInputCommand()) return;
 
@@ -427,7 +404,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
 
         const message = await interaction.channel.send({
             flags: MessageFlags.IsComponentsV2,
-            components: [createClanBewerbungsContainer()]
+            components: [buildClanBewerbungsContainer()]
         });
 
         setPanelMessage(
@@ -465,31 +442,67 @@ client.on(Events.InteractionCreate, async (interaction) => {
         } else if (subcommand === 'preis') {
             setJoinPrice(interaction.options.getString('preis', true));
         } else if (subcommand === 'bewerbungen') {
-            setApplicationsEnabled(interaction.options.getBoolean('aktiv', true));
-        } else if (subcommand === 'bewerbungsphase') {
-            const input = interaction.options.getString('datum', true);
-            const timestamp = parseBewerbungsphase(input);
+            const enabled = interaction.options.getBoolean('aktiv', true);
 
-            if (timestamp === null) {
+            setApplicationsEnabled(enabled);
+
+            if (enabled) {
+                scheduleExpiry();
+            } else {
+                const timer = expiryTimers.get('main');
+
+                if (timer) {
+                    clearTimeout(timer);
+                    expiryTimers.delete('main');
+                }
+            }
+
+            await updateClanBewerbungsPanel();
+
+            await interaction.reply({
+                flags: V2_EPHEMERAL,
+                components: [
+                    infoContainer(
+                        `### ✅ Clan-Konfiguration aktualisiert\nDie Clan-Bewerbung ist jetzt **${enabled ? 'aktiviert' : 'deaktiviert'}**.`
+                    )
+                ]
+            });
+
+            return sendInfoPanel(enabled);
+        } else if (subcommand === 'bewerbungsphase') {
+            const input = interaction.options.getString('dauer', true);
+            const duration = parseDuration(input);
+
+            if (duration === null) {
                 return interaction.reply({
                     flags: V2_EPHEMERAL,
                     components: [
                         infoContainer(
-                            '### ❌ Ungültiges Datum\n' +
-                            'Bitte nutze das Format `TT.MM.JJJJ HH:mm` in der Zeitzone Europe/Berlin.\n' +
-                            'Beispiel: `31.12.2026 23:59`\n' +
-                            '-# Ohne Uhrzeit wird automatisch `23:59` verwendet.'
+                            '### ❌ Ungültige Dauer\nBitte nutze Angaben wie `30m`, `12h`, `3d` oder `1w`.'
                         )
                     ]
                 });
             }
 
-            setApplicationsUntil(toBerlinIsoString(timestamp));
-            if (Date.now() >= timestamp) setApplicationsEnabled(false);
+            setApplicationsUntil(duration);
+            scheduleExpiry();
+
+            const config = getConfig();
+            const until = config.applications_until;
+
+            await updateClanBewerbungsPanel();
+
+            return interaction.reply({
+                flags: V2_EPHEMERAL,
+                components: [
+                    infoContainer(
+                        `### ✅ Bewerbungsphase gesetzt\nDie Bewerbungsphase läuft bis <t:${Math.floor(until / 1000)}:f> (<t:${Math.floor(until / 1000)}:R>).`
+                    )
+                ]
+            });
         }
 
         const updated = await updateClanBewerbungsPanel();
-
         const config = getConfig();
 
         return interaction.reply({
@@ -499,8 +512,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
                     '### ✅ Clan-Konfiguration aktualisiert\n\n' +
                     `**Clan:** ${config.clan}\n` +
                     `**Preis:** ${config.preis}\n` +
-                    `**Bewerbungsphase:** ${describeBewerbungsphase(config.bewerbungsphase)}\n` +
-                    `**Bewerbungen:** ${config.applications_enabled ? 'Geöffnet' : 'Geschlossen'}\n\n` +
+                    `**Bewerbungen:** ${isPhaseOpen(config) ? 'Geöffnet' : 'Geschlossen'}\n\n` +
                     `**Panel:** ${updated ? 'Automatisch aktualisiert' : 'Kein gespeichertes Panel gefunden.'}`
                 )
             ]

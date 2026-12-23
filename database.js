@@ -1,4 +1,3 @@
-
 const Database = require('better-sqlite3');
 
 const db = new Database('./verify.db');
@@ -33,7 +32,7 @@ CREATE TABLE IF NOT EXISTS clan_config (
     id INTEGER PRIMARY KEY,
     clan TEXT NOT NULL DEFAULT 'yayk main',
     preis TEXT NOT NULL DEFAULT '10€',
-    bewerbungsphase TEXT NOT NULL DEFAULT '31.12.2026',
+    applications_until INTEGER,
     applications_enabled INTEGER NOT NULL DEFAULT 1,
     panel_channel_id TEXT,
     panel_message_id TEXT
@@ -42,6 +41,88 @@ CREATE TABLE IF NOT EXISTS clan_config (
 INSERT OR IGNORE INTO clan_config (id)
 VALUES (1);
 `);
+
+const BERLIN_TZ = 'Europe/Berlin';
+
+function getTimeZoneOffsetMs(utcMs) {
+    const dtf = new Intl.DateTimeFormat('en-US', {
+        timeZone: BERLIN_TZ,
+        hour12: false,
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit'
+    });
+
+    const parts = {};
+    for (const part of dtf.formatToParts(new Date(utcMs))) {
+        if (part.type !== 'literal') parts[part.type] = part.value;
+    }
+
+    const asUtc = Date.UTC(
+        Number(parts.year),
+        Number(parts.month) - 1,
+        Number(parts.day),
+        Number(parts.hour) % 24,
+        Number(parts.minute),
+        Number(parts.second)
+    );
+
+    return asUtc - utcMs;
+}
+
+function berlinToUtcMs(year, month, day, hour, minute) {
+    const guess = Date.UTC(year, month - 1, day, hour, minute);
+    const offset1 = getTimeZoneOffsetMs(guess);
+    let ts = guess - offset1;
+    const offset2 = getTimeZoneOffsetMs(ts);
+    if (offset2 !== offset1) ts = guess - offset2;
+    return ts;
+}
+
+function parseLegacyDate(value) {
+    const raw = String(value ?? '').trim();
+    if (!raw) return null;
+
+    const iso = raw.match(/^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})/);
+    if (iso) {
+        return berlinToUtcMs(Number(iso[1]), Number(iso[2]), Number(iso[3]), Number(iso[4]), Number(iso[5]));
+    }
+
+    const de = raw.match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})(?:\s+(\d{1,2}):(\d{2}))?$/);
+    if (de) {
+        const hour = de[4] !== undefined ? Number(de[4]) : 23;
+        const minute = de[5] !== undefined ? Number(de[5]) : 59;
+        if (hour > 23 || minute > 59) return null;
+        return berlinToUtcMs(Number(de[3]), Number(de[2]), Number(de[1]), hour, minute);
+    }
+
+    return null;
+}
+
+const clanColumns = db.prepare(`PRAGMA table_info(clan_config)`).all().map(column => column.name);
+
+if (!clanColumns.includes('applications_until')) {
+    db.exec(`ALTER TABLE clan_config ADD COLUMN applications_until INTEGER`);
+}
+
+if (clanColumns.includes('bewerbungsphase')) {
+    const legacyRows = db.prepare(`
+        SELECT id, bewerbungsphase FROM clan_config
+        WHERE applications_until IS NULL AND bewerbungsphase IS NOT NULL
+    `).all();
+
+    const setLegacyStmt = db.prepare(`
+        UPDATE clan_config SET applications_until = ? WHERE id = ?
+    `);
+
+    for (const row of legacyRows) {
+        const timestamp = parseLegacyDate(row.bewerbungsphase);
+        if (timestamp !== null) setLegacyStmt.run(timestamp, row.id);
+    }
+}
 
 // ==========================================
 // VERIFICATION STATEMENTS
@@ -98,7 +179,7 @@ const updateConfigStmt = db.prepare(`
     UPDATE clan_config
     SET clan = ?,
         preis = ?,
-        bewerbungsphase = ?,
+        applications_until = ?,
         applications_enabled = ?
     WHERE id = 1
 `);
@@ -138,7 +219,7 @@ function updateClanConfig(data) {
     updateConfigStmt.run(
         data.clan ?? current.clan,
         data.preis ?? current.preis,
-        data.bewerbungsphase ?? current.bewerbungsphase,
+        data.applications_until !== undefined ? data.applications_until : current.applications_until,
         data.applications_enabled ?? current.applications_enabled
     );
 }
@@ -157,8 +238,8 @@ function setApplicationsEnabled(enabled) {
     });
 }
 
-function setApplicationsUntil(date) {
-    updateClanConfig({ bewerbungsphase: date });
+function setApplicationsUntil(durationMs) {
+    updateClanConfig({ applications_until: Date.now() + durationMs });
 }
 
 function setPanelMessage(channelId, messageId) {
