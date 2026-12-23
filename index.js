@@ -189,6 +189,14 @@ async function handleUnverify(interaction) {
     const member = await guild.members.fetch(interaction.user.id);
     await member.setNickname(member.user.username, 'Minecraft unverify');
     nickReset = true;
+
+    const dmContainer = new ContainerBuilder()
+      .addTextDisplayComponents(
+        new TextDisplayBuilder().setContent('### 🔗 Verknüpfung getrennt'),
+        new TextDisplayBuilder().setContent(`Die Verbindung zwischen deinem Discord-Account und dem Minecraft-Account **${existing.mc_name}** wurde gelöscht.`)
+      );
+
+    member.send({ flags: MessageFlags.IsComponentsV2, components: [dmContainer] }).catch(() => {});
   } catch (error) {
     console.error('Nickname konnte nicht zurückgesetzt werden:', error.message);
   }
