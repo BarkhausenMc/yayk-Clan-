@@ -97,6 +97,149 @@ function infoContainer(text) {
 
 const V2_EPHEMERAL = MessageFlags.IsComponentsV2 | MessageFlags.Ephemeral;
 
+// ==========================================
+// BEWERBUNGSPHASE (Europe/Berlin)
+// ==========================================
+
+const BERLIN_TZ = 'Europe/Berlin';
+
+function getTimeZoneOffsetMs(utcMs, timeZone) {
+  const dtf = new Intl.DateTimeFormat('en-US', {
+    timeZone,
+    hour12: false,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit'
+  });
+
+  const parts = {};
+  for (const part of dtf.formatToParts(new Date(utcMs))) {
+    if (part.type !== 'literal') parts[part.type] = part.value;
+  }
+
+  const asUtc = Date.UTC(
+    Number(parts.year),
+    Number(parts.month) - 1,
+    Number(parts.day),
+    Number(parts.hour) % 24,
+    Number(parts.minute),
+    Number(parts.second)
+  );
+
+  return asUtc - utcMs;
+}
+
+function berlinToUtcMs(year, month, day, hour, minute) {
+  const guess = Date.UTC(year, month - 1, day, hour, minute);
+  const offset1 = getTimeZoneOffsetMs(guess, BERLIN_TZ);
+  let ts = guess - offset1;
+  const offset2 = getTimeZoneOffsetMs(ts, BERLIN_TZ);
+  if (offset2 !== offset1) ts = guess - offset2;
+  return ts;
+}
+
+function parseBewerbungsphase(value) {
+  if (value === null || value === undefined) return null;
+
+  const raw = String(value).trim();
+  if (!raw) return null;
+
+  if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})$/i.test(raw)) {
+    const parsed = Date.parse(raw);
+    return Number.isNaN(parsed) ? null : parsed;
+  }
+
+  const iso = raw.match(/^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})/);
+  if (iso) {
+    return berlinToUtcMs(Number(iso[1]), Number(iso[2]), Number(iso[3]), Number(iso[4]), Number(iso[5]));
+  }
+
+  const isoDate = raw.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (isoDate) {
+    return berlinToUtcMs(Number(isoDate[1]), Number(isoDate[2]), Number(isoDate[3]), 23, 59);
+  }
+
+  const de = raw.match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})(?:\s+(\d{1,2}):(\d{2}))?$/);
+  if (de) {
+    const hour = de[4] !== undefined ? Number(de[4]) : 23;
+    const minute = de[5] !== undefined ? Number(de[5]) : 59;
+
+    if (hour > 23 || minute > 59) return null;
+
+    return berlinToUtcMs(Number(de[3]), Number(de[2]), Number(de[1]), hour, minute);
+  }
+
+  return null;
+}
+
+function toBerlinIsoString(utcMs) {
+  const dtf = new Intl.DateTimeFormat('en-CA', {
+    timeZone: BERLIN_TZ,
+    hour12: false,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit'
+  });
+
+  const parts = {};
+  for (const part of dtf.formatToParts(new Date(utcMs))) {
+    if (part.type !== 'literal') parts[part.type] = part.value;
+  }
+
+  const hour = parts.hour === '24' ? '00' : parts.hour;
+
+  return `${parts.year}-${parts.month}-${parts.day}T${hour}:${parts.minute}`;
+}
+
+function formatBerlinDate(utcMs) {
+  return new Intl.DateTimeFormat('de-DE', {
+    timeZone: BERLIN_TZ,
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit'
+  }).format(new Date(utcMs));
+}
+
+function describeBewerbungsphase(value) {
+  const ts = parseBewerbungsphase(value);
+  return ts !== null ? `${formatBerlinDate(ts)} Uhr` : value;
+}
+
+function getBewerbungsStatus(config) {
+  const deadline = parseBewerbungsphase(config.bewerbungsphase);
+  const expired = deadline !== null && Date.now() >= deadline;
+  const open = Boolean(config.applications_enabled) && !expired;
+
+  return { open, expired, deadline };
+}
+
+async function checkBewerbungsphase() {
+  const config = getConfig();
+  if (!config.applications_enabled) return;
+
+  const deadline = parseBewerbungsphase(config.bewerbungsphase);
+  if (deadline === null || Date.now() < deadline) return;
+
+  setApplicationsEnabled(false);
+  await updateClanBewerbungsPanel();
+  console.log('[CLAN PANEL] Bewerbungsphase abgelaufen – Bewerbungen automatisch geschlossen.');
+}
+
+setInterval(() => {
+  checkBewerbungsphase().catch((error) => console.error('[CLAN PANEL]', error));
+}, 30 * 1000);
+
+client.once(Events.ClientReady, () => {
+  checkBewerbungsphase().catch((error) => console.error('[CLAN PANEL]', error));
+});
+
 function generateVerifyCode() {
   let code = '';
   for (let i = 0; i < VERIFY_CODE_LENGTH; i++) {
@@ -195,6 +338,10 @@ async function handleUnverify(interaction) {
 
 function createClanBewerbungsContainer() {
     const config = getConfig();
+    const { open, deadline } = getBewerbungsStatus(config);
+    const deadlineText = deadline !== null
+        ? `${formatBerlinDate(deadline)} Uhr`
+        : config.bewerbungsphase;
 
     return new ContainerBuilder()
         .addTextDisplayComponents(
@@ -207,8 +354,8 @@ function createClanBewerbungsContainer() {
             new TextDisplayBuilder().setContent(
                 `**Clan:** ${config.clan}\n` +
                 `**Preis:** ${config.preis}\n` +
-                `**Bewerbungsphase schließt in:** ${config.bewerbungsphase}\n\n` +
-                `**Bewerbungsstatus:** ${config.applications_enabled ? '🟢 Geöffnet' : '🔴 Geschlossen'}`
+                `**Bewerbungsphase schließt in:** ${deadlineText}\n\n` +
+                `**Bewerbungsstatus:** ${open ? '🟢 Geöffnet' : '🔴 Geschlossen'}`
             )
         )
         .addSeparatorComponents(new SeparatorBuilder())
@@ -218,7 +365,7 @@ function createClanBewerbungsContainer() {
                     .setCustomId('clan_bewerbung_start')
                     .setLabel('Jetzt bewerben')
                     .setStyle(ButtonStyle.Success)
-                    .setDisabled(!config.applications_enabled)
+                    .setDisabled(!open)
             )
         );
 }
@@ -311,15 +458,35 @@ client.on(Events.InteractionCreate, async (interaction) => {
             });
         }
 
-        const clan = interaction.options.getString('clan');
-        const preis = interaction.options.getString('preis');
-        const bewerbungsphase = interaction.options.getString('bewerbungsphase');
-        const enabled = interaction.options.getBoolean('bewerbungen');
+        const subcommand = interaction.options.getSubcommand();
 
-        if (clan !== null) setCurrentClan(clan);
-        if (preis !== null) setJoinPrice(preis);
-        if (bewerbungsphase !== null) setApplicationsUntil(bewerbungsphase);
-        if (enabled !== null) setApplicationsEnabled(enabled);
+        if (subcommand === 'clan') {
+            setCurrentClan(interaction.options.getString('clan', true));
+        } else if (subcommand === 'preis') {
+            setJoinPrice(interaction.options.getString('preis', true));
+        } else if (subcommand === 'bewerbungen') {
+            setApplicationsEnabled(interaction.options.getBoolean('aktiv', true));
+        } else if (subcommand === 'bewerbungsphase') {
+            const input = interaction.options.getString('datum', true);
+            const timestamp = parseBewerbungsphase(input);
+
+            if (timestamp === null) {
+                return interaction.reply({
+                    flags: V2_EPHEMERAL,
+                    components: [
+                        infoContainer(
+                            '### ❌ Ungültiges Datum\n' +
+                            'Bitte nutze das Format `TT.MM.JJJJ HH:mm` in der Zeitzone Europe/Berlin.\n' +
+                            'Beispiel: `31.12.2026 23:59`\n' +
+                            '-# Ohne Uhrzeit wird automatisch `23:59` verwendet.'
+                        )
+                    ]
+                });
+            }
+
+            setApplicationsUntil(toBerlinIsoString(timestamp));
+            if (Date.now() >= timestamp) setApplicationsEnabled(false);
+        }
 
         const updated = await updateClanBewerbungsPanel();
 
@@ -332,7 +499,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
                     '### ✅ Clan-Konfiguration aktualisiert\n\n' +
                     `**Clan:** ${config.clan}\n` +
                     `**Preis:** ${config.preis}\n` +
-                    `**Bewerbungsphase:** ${config.bewerbungsphase}\n` +
+                    `**Bewerbungsphase:** ${describeBewerbungsphase(config.bewerbungsphase)}\n` +
                     `**Bewerbungen:** ${config.applications_enabled ? 'Geöffnet' : 'Geschlossen'}\n\n` +
                     `**Panel:** ${updated ? 'Automatisch aktualisiert' : 'Kein gespeichertes Panel gefunden.'}`
                 )

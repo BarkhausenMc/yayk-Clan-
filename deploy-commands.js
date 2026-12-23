@@ -1,4 +1,3 @@
-
 require('dotenv').config();
 
 const {
@@ -7,16 +6,6 @@ const {
     SlashCommandBuilder
 } = require('discord.js');
 
-const CLANS = [
-    'yayk main',
-    'yayk0',
-    'yayk1',
-    'yayk2',
-    'yayk3',
-    'yayk4',
-    'yayk5',
-    'TRADE'
-];
 
 const commands = [
     new SlashCommandBuilder()
@@ -35,38 +24,58 @@ const commands = [
         .setName('clan-config')
         .setDescription('Ändert die Clan-Bewerbungseinstellungen')
 
-        .addStringOption(option =>
-            option
+        .addSubcommand(subcommand =>
+            subcommand
                 .setName('clan')
-                .setDescription('Welcher Clan soll angezeigt werden?')
-                .addChoices(
-                    ...CLANS.map(clan => ({
-                        name: clan,
-                        value: clan
-                    }))
+                .setDescription('Setzt den angezeigten Clan')
+                .addStringOption(option =>
+                    option
+                        .setName('clan')
+                        .setDescription('Welcher Clan soll angezeigt werden?')
+                        .setRequired(true)
+                        .addChoices(
+                            ...CLANS.map(clan => ({
+                                name: clan,
+                                value: clan
+                            }))
+                        )
                 )
-                .setRequired(false)
         )
 
-        .addStringOption(option =>
-            option
+        .addSubcommand(subcommand =>
+            subcommand
                 .setName('preis')
-                .setDescription('Neuer Clan-Preis')
-                .setRequired(false)
+                .setDescription('Setzt den Clan-Preis')
+                .addStringOption(option =>
+                    option
+                        .setName('preis')
+                        .setDescription('Neuer Clan-Preis')
+                        .setRequired(true)
+                )
         )
 
-        .addStringOption(option =>
-            option
+        .addSubcommand(subcommand =>
+            subcommand
                 .setName('bewerbungsphase')
-                .setDescription('Wann schließt die Bewerbungsphase?')
-                .setRequired(false)
+                .setDescription('Setzt das Ende der Bewerbungsphase (Europe/Berlin)')
+                .addStringOption(option =>
+                    option
+                        .setName('datum')
+                        .setDescription('Format: TT.MM.JJJJ HH:mm (z. B. 31.12.2026 23:59)')
+                        .setRequired(true)
+                )
         )
 
-        .addBooleanOption(option =>
-            option
+        .addSubcommand(subcommand =>
+            subcommand
                 .setName('bewerbungen')
-                .setDescription('Sollen Bewerbungen geöffnet sein?')
-                .setRequired(false)
+                .setDescription('Öffnet oder schließt die Bewerbungen')
+                .addBooleanOption(option =>
+                    option
+                        .setName('aktiv')
+                        .setDescription('Sollen Bewerbungen geöffnet sein?')
+                        .setRequired(true)
+                )
         )
 
 ].map(command => command.toJSON());
