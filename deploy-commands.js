@@ -6,6 +6,16 @@ const {
     SlashCommandBuilder
 } = require('discord.js');
 
+const CLANS = [
+    'yayk main',
+    'yayk0',
+    'yayk1',
+    'yayk2',
+    'yayk3',
+    'yayk4',
+    'yayk5',
+    'TRADE'
+];
 
 const commands = [
     new SlashCommandBuilder()
