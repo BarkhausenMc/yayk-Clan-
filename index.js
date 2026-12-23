@@ -1,7 +1,6 @@
 require('dotenv').config();
 
 const crypto = require('crypto');
-const Database = require('better-sqlite3');
 const mineflayer = require('mineflayer');
 
 const {
@@ -25,14 +24,26 @@ const {
 } = require('discord.js');
 
 const {
-  getConfig,
-  getEnabledConfigs,
-  setCurrentClan,
-  setJoinPrice,
-  setApplicationsEnabled,
-  setApplicationsUntil,
-  setPanelMessage,
-  clearPanelMessage
+    // Minecraft Verification
+    insertCodeStmt,
+    getCodeStmt,
+    deleteCodeStmt,
+    deleteCodesForDiscordStmt,
+    deleteExpiredCodesStmt,
+    insertVerificationStmt,
+    getVerificationByDiscordStmt,
+    getVerificationByMcStmt,
+    deleteVerificationByDiscordStmt,
+
+    // Clan Configuration
+    getConfig,
+    getEnabledConfigs,
+    setCurrentClan,
+    setJoinPrice,
+    setApplicationsEnabled,
+    setApplicationsUntil,
+    setPanelMessage,
+    clearPanelMessage
 } = require('./database');
 
 const client = new Client({
@@ -77,21 +88,6 @@ const VERIFY_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const VERIFY_CODE_LENGTH = 6;
 const VERIFY_CODE_TTL_MS = 10 * 60 * 1000;
 
-const verifyDb = new Database('verify.db');
-verifyDb.pragma('journal_mode = WAL');
-verifyDb.exec(`
-CREATE TABLE IF NOT EXISTS verify_codes (
-  code TEXT PRIMARY KEY,
-  discord_id TEXT NOT NULL,
-  created_at INTEGER NOT NULL,
-  expires_at INTEGER NOT NULL
-);
-CREATE TABLE IF NOT EXISTS verifications (
-  discord_id TEXT PRIMARY KEY,
-  mc_name TEXT NOT NULL COLLATE NOCASE UNIQUE,
-  verified_at INTEGER NOT NULL
-);
-`);
 
 const insertCodeStmt = verifyDb.prepare('INSERT INTO verify_codes (code, discord_id, created_at, expires_at) VALUES (?, ?, ?, ?)');
 const getCodeStmt = verifyDb.prepare('SELECT * FROM verify_codes WHERE code = ?');
@@ -209,6 +205,68 @@ async function handleUnverify(interaction) {
   });
 }
 
+function createClanBewerbungsContainer() {
+    const config = getConfig();
+
+    return new ContainerBuilder()
+        .addTextDisplayComponents(
+            new TextDisplayBuilder().setContent(
+                '# yayk Clan Bewerbung'
+            )
+        )
+        .addSeparatorComponents(new SeparatorBuilder())
+        .addTextDisplayComponents(
+            new TextDisplayBuilder().setContent(
+                `**Clan:** ${config.clan}\n` +
+                `**Preis:** ${config.preis}\n` +
+                `**Bewerbungsphase schließt in:** ${config.bewerbungsphase}\n\n` +
+                `**Bewerbungsstatus:** ${config.applications_enabled ? '🟢 Geöffnet' : '🔴 Geschlossen'}`
+            )
+        )
+        .addSeparatorComponents(new SeparatorBuilder())
+        .addActionRowComponents(
+            new ActionRowBuilder().addComponents(
+                new ButtonBuilder()
+                    .setCustomId('clan_bewerbung_start')
+                    .setLabel('Jetzt bewerben')
+                    .setStyle(ButtonStyle.Success)
+                    .setDisabled(!config.applications_enabled)
+            )
+        );
+}
+
+async function updateClanBewerbungsPanel() {
+    const config = getConfig();
+
+    if (!config.panel_channel_id || !config.panel_message_id) {
+        return false;
+    }
+
+    try {
+        const channel = await client.channels.fetch(
+            config.panel_channel_id
+        );
+
+        if (!channel || !channel.isTextBased()) {
+            return false;
+        }
+
+        const message = await channel.messages.fetch(
+            config.panel_message_id
+        );
+
+        await message.edit({
+            flags: MessageFlags.IsComponentsV2,
+            components: [createClanBewerbungsContainer()]
+        });
+
+        return true;
+    } catch (error) {
+        console.error('[CLAN PANEL] Aktualisierung fehlgeschlagen:', error);
+        return false;
+    }
+}
+
 client.on(Events.InteractionCreate, async (interaction) => {
   if (!interaction.isChatInputCommand()) return;
 
@@ -218,6 +276,82 @@ client.on(Events.InteractionCreate, async (interaction) => {
     } else if (interaction.commandName === 'unverify') {
       await handleUnverify(interaction);
     }
+
+    if (interaction.commandName === 'setup-clan-bewerbung-panel') {
+
+        if (!AUTHORIZED_USER_IDS.includes(interaction.user.id)) {
+            return interaction.reply({
+                flags: V2_EPHEMERAL,
+                components: [
+                    infoContainer(
+                        '### ❌ Keine Berechtigung\nDu bist nicht berechtigt, diesen Befehl auszuführen.'
+                    )
+                ]
+            });
+        }
+
+        const message = await interaction.channel.send({
+            flags: MessageFlags.IsComponentsV2,
+            components: [createClanBewerbungsContainer()]
+        });
+
+        setPanelMessage(
+            interaction.channelId,
+            message.id
+        );
+
+        return interaction.reply({
+            flags: V2_EPHEMERAL,
+            components: [
+                infoContainer(
+                    '### ✅ Bewerbungspanel erstellt\nDas Clan-Bewerbungspanel wurde erfolgreich erstellt.'
+                )
+            ]
+        });
+    }
+
+    if (interaction.commandName === 'clan-config') {
+
+        if (!AUTHORIZED_USER_IDS.includes(interaction.user.id)) {
+            return interaction.reply({
+                flags: V2_EPHEMERAL,
+                components: [
+                    infoContainer(
+                        '### ❌ Keine Berechtigung\nDu bist nicht berechtigt, diesen Befehl auszuführen.'
+                    )
+                ]
+            });
+        }
+
+        const clan = interaction.options.getString('clan');
+        const preis = interaction.options.getString('preis');
+        const bewerbungsphase = interaction.options.getString('bewerbungsphase');
+        const enabled = interaction.options.getBoolean('bewerbungen');
+
+        if (clan !== null) setCurrentClan(clan);
+        if (preis !== null) setJoinPrice(preis);
+        if (bewerbungsphase !== null) setApplicationsUntil(bewerbungsphase);
+        if (enabled !== null) setApplicationsEnabled(enabled);
+
+        const updated = await updateClanBewerbungsPanel();
+
+        const config = getConfig();
+
+        return interaction.reply({
+            flags: V2_EPHEMERAL,
+            components: [
+                infoContainer(
+                    '### ✅ Clan-Konfiguration aktualisiert\n\n' +
+                    `**Clan:** ${config.clan}\n` +
+                    `**Preis:** ${config.preis}\n` +
+                    `**Bewerbungsphase:** ${config.bewerbungsphase}\n` +
+                    `**Bewerbungen:** ${config.applications_enabled ? 'Geöffnet' : 'Geschlossen'}\n\n` +
+                    `**Panel:** ${updated ? 'Automatisch aktualisiert' : 'Kein gespeichertes Panel gefunden.'}`
+                )
+            ]
+        });
+    }
+
   } catch (error) {
     console.error(error);
     const payload = {
