@@ -262,6 +262,9 @@ mcBot.on('spawn', () => {
   console.log('[MC] gespawnt');
 });
 
+mcBot.on('messagestr', async (message) => {
+  console.log('[MC MSG]', message);
+
   const match = message.match(/^\[Nachricht\]\s*(\S+)\s*->\s*Du:\s*(.+)$/);
   if (!match) return;
 
