@@ -1,3 +1,18 @@
+const originalLog = console.log;
+
+console.log = function (...args) {
+    if (
+        typeof args[0] === 'string' &&
+        args[0].startsWith('Chunk size is ') &&
+        args[0].includes(' but only ') &&
+        args[0].includes(' was read ; partial packet')
+    ) {
+        return;
+    }
+
+    originalLog.apply(console, args);
+};
+
 require('dotenv').config();
 
 const crypto = require('crypto');
