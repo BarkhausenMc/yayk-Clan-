@@ -489,6 +489,10 @@ client.on(Events.InteractionCreate, async (interaction) => {
         });
     }
 
+    if (interaction.isButton() && interaction.customId === 'clan_bewerbung_start') {
+    await interaction.showModal(createClanBewerbungModal());
+    }
+
     if (interaction.isModalSubmit() && interaction.customId === 'clan_bewerbung_modal') {
 
         const name = interaction.fields.getTextInputValue('ingame+twitchName');
