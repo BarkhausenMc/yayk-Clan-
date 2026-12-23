@@ -102,6 +102,16 @@ const deleteExpiredCodesStmt = verifyDb.prepare('DELETE FROM verify_codes WHERE 
 const insertVerificationStmt = verifyDb.prepare('INSERT INTO verifications (discord_id, mc_name, verified_at) VALUES (?, ?, ?)');
 const getVerificationByDiscordStmt = verifyDb.prepare('SELECT * FROM verifications WHERE discord_id = ?');
 const getVerificationByMcStmt = verifyDb.prepare('SELECT * FROM verifications WHERE mc_name = ?');
+const deleteVerificationByDiscordStmt = verifyDb.prepare('DELETE FROM verifications WHERE discord_id = ?');
+
+function infoContainer(text) {
+  return new ContainerBuilder()
+    .addTextDisplayComponents(
+      new TextDisplayBuilder().setContent(text)
+    );
+}
+
+const V2_EPHEMERAL = MessageFlags.IsComponentsV2 | MessageFlags.Ephemeral;
 
 function generateVerifyCode() {
   let code = '';
@@ -111,47 +121,105 @@ function generateVerifyCode() {
   return code;
 }
 
+async function handleVerify(interaction) {
+  const existing = getVerificationByDiscordStmt.get(interaction.user.id);
+  if (existing) {
+    await interaction.reply({
+      flags: V2_EPHEMERAL,
+      components: [infoContainer(
+        `### Bereits verifiziert\nDein Discord-Account ist bereits mit dem Minecraft-Account **${existing.mc_name}** verknüpft.\n-# Mit \`/unverify\` kannst du die Verknüpfung trennen.`
+      )]
+    });
+    return;
+  }
+
+  if (!mcBot || !mcBot.entity) {
+    await interaction.reply({
+      flags: V2_EPHEMERAL,
+      components: [infoContainer(
+        '### Minecraft-Bot offline\nDer Minecraft-Bot ist aktuell nicht online. Versuche es bitte später erneut.'
+      )]
+    });
+    return;
+  }
+
+  const now = Date.now();
+  deleteExpiredCodesStmt.run(now);
+  deleteCodesForDiscordStmt.run(interaction.user.id);
+
+  const code = generateVerifyCode();
+  insertCodeStmt.run(code, interaction.user.id, now, now + VERIFY_CODE_TTL_MS);
+
+  await interaction.reply({
+    flags: V2_EPHEMERAL,
+    components: [
+      new ContainerBuilder()
+        .addTextDisplayComponents(
+          new TextDisplayBuilder().setContent('### Minecraft Verify\nSchreibe dem Minecraft-Bot im Spiel folgendes:'),
+          new TextDisplayBuilder().setContent(`\`\`\`\n/msg ${mcBot.username} ${code}\n\`\`\``),
+          new TextDisplayBuilder().setContent(`Der Code \`${code}\` ist **10 Minuten** gültig.`)
+        )
+        .addSeparatorComponents(new SeparatorBuilder())
+        .addTextDisplayComponents(
+          new TextDisplayBuilder().setContent('-# Nach dem Senden wirst du automatisch verknüpft und dein Nickname wird angepasst.')
+        )
+    ]
+  });
+}
+
+async function handleUnverify(interaction) {
+  const existing = getVerificationByDiscordStmt.get(interaction.user.id);
+  if (!existing) {
+    await interaction.reply({
+      flags: V2_EPHEMERAL,
+      components: [infoContainer(
+        '### Nicht verifiziert\nDu bist aktuell mit keinem Minecraft-Account verknüpft.'
+      )]
+    });
+    return;
+  }
+
+  deleteVerificationByDiscordStmt.run(existing.discord_id);
+  deleteCodesForDiscordStmt.run(interaction.user.id);
+
+  let nickReset = false;
+  try {
+    const guild = client.guilds.cache.get(process.env.GUILD_ID)
+      || await client.guilds.fetch(process.env.GUILD_ID);
+    const member = await guild.members.fetch(interaction.user.id);
+    await member.setNickname(member.user.username, 'Minecraft unverify');
+    nickReset = true;
+  } catch (error) {
+    console.error('Nickname konnte nicht zurückgesetzt werden:', error.message);
+  }
+
+  await interaction.reply({
+    flags: V2_EPHEMERAL,
+    components: [infoContainer(
+      `### Verknüpfung getrennt\nDie Verbindung zwischen deinem Discord-Account und **${existing.mc_name}** wurde gelöscht.${nickReset ? '' : '\n-# Dein Nickname konnte nicht zurückgesetzt werden (fehlende Rechte oder Server-Owner).'}`
+    )]
+  });
+}
+
 client.on(Events.InteractionCreate, async (interaction) => {
   if (!interaction.isChatInputCommand()) return;
-  if (interaction.commandName !== 'verify') return;
 
   try {
-    const discordId = interaction.user.id;
-
-    const existing = getVerificationByDiscordStmt.get(discordId);
-    if (existing) {
-      await interaction.reply({
-        content: `Dein Discord-Account ist bereits mit dem Minecraft-Account **${existing.mc_name}** verknüpft.`,
-        flags: MessageFlags.Ephemeral
-      });
-      return;
+    if (interaction.commandName === 'verify') {
+      await handleVerify(interaction);
+    } else if (interaction.commandName === 'unverify') {
+      await handleUnverify(interaction);
     }
-
-    if (!mcBot || !mcBot.entity) {
-      await interaction.reply({
-        content: 'Der Minecraft-Bot ist aktuell nicht online. Versuche es bitte später erneut.',
-        flags: MessageFlags.Ephemeral
-      });
-      return;
-    }
-
-    const now = Date.now();
-    deleteExpiredCodesStmt.run(now);
-    deleteCodesForDiscordStmt.run(discordId);
-
-    const code = generateVerifyCode();
-    insertCodeStmt.run(code, discordId, now, now + VERIFY_CODE_TTL_MS);
-
-    await interaction.reply({
-      content: `Schreibe dem Minecraft-Bot im Spiel folgenden Befehl:\n\`\`\`/msg ${mcBot.username} ${code}\`\`\`\nDer Code **${code}** ist 10 Minuten gültig.`,
-      flags: MessageFlags.Ephemeral
-    });
   } catch (error) {
     console.error(error);
+    const payload = {
+      flags: V2_EPHEMERAL,
+      components: [infoContainer('### Fehler\nEs ist ein Fehler aufgetreten. Versuche es bitte erneut.')]
+    };
     if (interaction.replied || interaction.deferred) {
-      await interaction.followUp({ content: 'Es ist ein Fehler aufgetreten. Versuche es bitte erneut.', flags: MessageFlags.Ephemeral }).catch(() => {});
+      await interaction.followUp(payload).catch(() => {});
     } else {
-      await interaction.reply({ content: 'Es ist ein Fehler aufgetreten. Versuche es bitte erneut.', flags: MessageFlags.Ephemeral }).catch(() => {});
+      await interaction.reply(payload).catch(() => {});
     }
   }
 });
@@ -174,6 +242,10 @@ mcBot.on('kicked', (reason) => {
   console.log('bot kicked!', reason);
 });
 
+mcBot.on('error', (error) => {
+  console.error('[MC]', error);
+});
+
 mcBot.on('login', () => {
   console.log('[MC] eingeloggt als', mcBot.username);
 });
@@ -182,23 +254,13 @@ mcBot.on('spawn', () => {
   console.log('[MC] gespawnt');
 });
 
-mcBot.on('messagestr', (message, position, sender, verified, rawMsg) => {
-  console.log('[MC MSG]', JSON.stringify({ message, position, sender, rawMsg }));
-});
-
 mcBot.on('chat', (username, message) => {
   console.log('[MC CHAT]', username, message);
 });
 
-mcBot.on('whisper', (username, message) => {
-  console.log('[MC WHISPER]', username, message);
-});
-
-mcBot.on('error', (error) => {
-  console.error('[MC]', error);
-});
-
 mcBot.on('messagestr', async (message) => {
+  console.log('[MC MSG]', message);
+
   const match = message.match(/^\[Nachricht\]\s*(\S+)\s*->\s*Du:\s*(.+)$/);
   if (!match) return;
 
@@ -240,13 +302,12 @@ mcBot.on('messagestr', async (message) => {
 
   insertVerificationStmt.run(discordId, mcName, Date.now());
 
-if (client.isReady()) {
+  if (client.isReady()) {
     try {
       const guild = client.guilds.cache.get(process.env.GUILD_ID)
         || await client.guilds.fetch(process.env.GUILD_ID);
 
       console.log('[VERIFY] Guild gefunden:', guild?.id, guild?.name);
-      console.log('[VERIFY] Nickname-Vorschlag:', `${guild.members.me?.displayName} ->`, `${guild.members.cache.get(discordId)?.user.username} (${mcName})`);
 
       const member = await guild.members.fetch(discordId);
 
@@ -261,7 +322,13 @@ if (client.isReady()) {
         console.error('Nickname konnte nicht gesetzt werden:', error.message);
       }
 
-      member.send(`Dein Minecraft-Account **${mcName}** wurde erfolgreich mit deinem Discord-Account verknüpft.`).catch(() => {});
+      const dmContainer = new ContainerBuilder()
+        .addTextDisplayComponents(
+          new TextDisplayBuilder().setContent('### ✅ Verifizierung erfolgreich'),
+          new TextDisplayBuilder().setContent(`Dein Minecraft-Account **${mcName}** wurde mit deinem Discord-Account verknüpft.`)
+        );
+
+      member.send({ flags: MessageFlags.IsComponentsV2, components: [dmContainer] }).catch(() => {});
     } catch (error) {
       console.error('Member konnte nicht geladen werden:', error.message);
     }

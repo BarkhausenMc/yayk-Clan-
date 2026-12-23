@@ -6,10 +6,15 @@ const {
     SlashCommandBuilder
 } = require('discord.js');
 
+const CLANS = ['yayk main', 'yayk0', 'yayk1', 'yayk2', 'yayk3', 'yayk4', 'yayk5', 'TRADE'];
+
 const commands = [
     new SlashCommandBuilder()
         .setName('verify')
-        .setDescription('Verknüpfe deinen Minecraft-Account mit deinem Discord-Account')
+        .setDescription('Verknüpfe deinen Minecraft-Account mit deinem Discord-Account'),
+    new SlashCommandBuilder()
+        .setName('unverify')
+        .setDescription('Trenne die Verknüpfung zwischen deinem Minecraft- und Discord-Account')
 ].map(command => command.toJSON());
 
 const rest = new REST({ version: '10' })
