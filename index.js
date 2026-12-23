@@ -335,6 +335,43 @@ async function updateClanBewerbungsPanel() {
     }
 }
 
+function createClanBewerbungModal() {
+    const clanbewerbungmodal = new ModalBuilder()
+        .setCustomId('clan_bewerbung_modal')
+        .setTitle('yayk Clan Bewerbung');
+
+    const nameInput = new TextInputBuilder()
+        .setCustomId('ingame+twitchName')
+        .setLabel('Wie lautet dein Minecraft und Twitch Name?')
+        .setPlaceholder('Format: PHOENIX318 | phoenix_318_')
+        .setStyle(TextInputStyle.Short)
+        .setRequired(true);
+
+    const generelInfoInput = new TextInputBuilder()
+        .setCustomId('generelInfos')
+        .setLabel('Alter, Gesamtvermögen, Gesamtspielzeit & Vorherige Clans (optional)')
+        .setPlaceholder('Format: 16 | 1,2b | 112h | vorheriger Clan')
+        .setStyle(TextInputStyle.Short)
+        .setRequired(true);
+      
+    const furtherInfoInput = new TextInputBuilder()
+        .setCustomId('furtherInfos')
+        .setLabel('Nenne deine Stärken & Schwächen, etwas über dich und wieso genau dieser Clan?')
+        .setPlaceholder('Ich bin... Meine Stärken/Schwächen sind...')
+        .setStyle(TextInputStyle.Paragraph)
+        .setMinLength(50)
+        .setMaxLength(500)
+        .setRequired(true);
+
+    modal.addComponents(
+        new ActionRowBuilder().addComponents(nameInput),
+        new ActionRowBuilder().addComponents(generelInfoInput),
+        new ActionRowBuilder().addComponents(furtherInfoInput)
+    );
+
+    return clanbewerbungmodal;
+}
+
 client.on(Events.InteractionCreate, async (interaction) => {
   if (!interaction.isChatInputCommand()) return;
 
@@ -449,6 +486,24 @@ client.on(Events.InteractionCreate, async (interaction) => {
                     `**Panel:** ${updated ? 'Automatisch aktualisiert' : 'Kein gespeichertes Panel gefunden.'}`
                 )
             ]
+        });
+    }
+
+    if (interaction.isModalSubmit() && interaction.customId === 'clan_bewerbung_modal') {
+
+        const name = interaction.fields.getTextInputValue('ingame+twitchName');
+        const ginfo = interaction.fields.getTextInputValue('generelInfos');
+        const finfo = interaction.fields.getTextInputValue('furtherInfos');
+
+        console.log('===== NEUE CLAN BEWERBUNG =====');
+        console.log(`Minecraft & Twitch: ${name}`);
+        console.log(`Allgemeine Infos: ${ginfo}`);
+        console.log(`Weitere Infos: ${finfo}`);
+        console.log('================================');
+
+        await interaction.reply({
+            content: 'Deine Clan-Bewerbung wurde erfolgreich abgeschickt!',
+            ephemeral: true
         });
     }
 
