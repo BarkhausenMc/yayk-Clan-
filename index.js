@@ -88,33 +88,6 @@ const VERIFY_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const VERIFY_CODE_LENGTH = 6;
 const VERIFY_CODE_TTL_MS = 10 * 60 * 1000;
 
-const verifyDb = new Database('verify.db');
-verifyDb.pragma('journal_mode = WAL');
-verifyDb.exec(`
-CREATE TABLE IF NOT EXISTS verify_codes (
-  code TEXT PRIMARY KEY,
-  discord_id TEXT NOT NULL,
-  created_at INTEGER NOT NULL,
-  expires_at INTEGER NOT NULL
-);
-CREATE TABLE IF NOT EXISTS verifications (
-  discord_id TEXT PRIMARY KEY,
-  mc_name TEXT NOT NULL COLLATE NOCASE UNIQUE,
-  verified_at INTEGER NOT NULL
-);
-`);
-
-const insertCodeStmt = verifyDb.prepare('INSERT INTO verify_codes (code, discord_id, created_at, expires_at) VALUES (?, ?, ?, ?)');
-const getCodeStmt = verifyDb.prepare('SELECT * FROM verify_codes WHERE code = ?');
-const deleteCodeStmt = verifyDb.prepare('DELETE FROM verify_codes WHERE code = ?');
-const deleteCodesForDiscordStmt = verifyDb.prepare('DELETE FROM verify_codes WHERE discord_id = ?');
-const deleteExpiredCodesStmt = verifyDb.prepare('DELETE FROM verify_codes WHERE expires_at < ?');
-
-const insertVerificationStmt = verifyDb.prepare('INSERT INTO verifications (discord_id, mc_name, verified_at) VALUES (?, ?, ?)');
-const getVerificationByDiscordStmt = verifyDb.prepare('SELECT * FROM verifications WHERE discord_id = ?');
-const getVerificationByMcStmt = verifyDb.prepare('SELECT * FROM verifications WHERE mc_name = ?');
-const deleteVerificationByDiscordStmt = verifyDb.prepare('DELETE FROM verifications WHERE discord_id = ?');
-
 function infoContainer(text) {
   return new ContainerBuilder()
     .addTextDisplayComponents(
