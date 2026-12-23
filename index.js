@@ -103,10 +103,6 @@ const V2_EPHEMERAL = MessageFlags.IsComponentsV2 | MessageFlags.Ephemeral;
 
 const expiryTimers = new Map();
 
-function log(...args) {
-  console.log(`[${new Date().toISOString()}]`, ...args);
-}
-
 function parseDuration(input) {
   const match = /^(\d+)\s*([mhdw])$/i.exec(input.trim());
 
@@ -127,118 +123,15 @@ function isPhaseOpen(config) {
   return true;
 }
 
-function buildClanBewerbungsContainer() {
-  const config = getConfig();
-  const enabled = isPhaseOpen(config);
-  const until = config.applications_until
-    ? `\n**Bewerbungen bis:** <t:${Math.floor(config.applications_until / 1000)}:f> (<t:${Math.floor(config.applications_until / 1000)}:R>)`
-    : '';
-
-  return new ContainerBuilder()
-    .setAccentColor(enabled ? 0x57F287 : 0xED4245)
-    .addTextDisplayComponents(
-      new TextDisplayBuilder().setContent('## yayk Clan Bewerbung'),
-      new TextDisplayBuilder().setContent(
-        'Möchtest du einem unserer Clans beitreten? Dann bewirb dich jetzt!\n\n' +
-        `**Clan:** ${config.clan}\n` +
-        `**Preis:** ${config.preis}${until}\n` +
-        `**Status:** ${enabled ? 'Bewerbungen geöffnet' : 'Bewerbungen geschlossen'}`
-      )
-    )
-    .addSeparatorComponents(
-      new SeparatorBuilder()
-    )
-    .addActionRowComponents(
-      new ActionRowBuilder().addComponents(
-        new ButtonBuilder()
-          .setCustomId('clan_bewerbung_start')
-          .setLabel('Jetzt bewerben')
-          .setStyle(ButtonStyle.Success)
-          .setDisabled(!enabled)
-      )
-    );
-}
-
-function buildInfoContainer(enabled) {
-  const config = getConfig();
-  const until = config.applications_until
-    ? `\n**Bewerbungen bis:** <t:${Math.floor(config.applications_until / 1000)}:f> (<t:${Math.floor(config.applications_until / 1000)}:R>)`
-    : '';
-
-  return new ContainerBuilder()
-    .setAccentColor(enabled ? 0x57F287 : 0xED4245)
-    .addTextDisplayComponents(
-      new TextDisplayBuilder().setContent(
-        enabled
-          ? '## Bewerbungen wieder geöffnet\nDie Clan-Bewerbung ist ab sofort wieder aktiv. Ihr könnt euch jetzt über das Panel bewerben.\n\n' +
-            `**Clan:** ${config.clan}\n` +
-            `**Preis:** ${config.preis}${until}`
-          : '## Bewerbungen geschlossen\nDie Clan-Bewerbung ist beendet. Ihr könnt euch aktuell nicht mehr bewerben.'
-      )
-    );
-}
-
-async function updateClanBewerbungsPanel() {
-  const config = getConfig();
-
-  if (!config.panel_channel_id || !config.panel_message_id) {
-    return false;
-  }
-
-  try {
-    const channel = await client.channels.fetch(config.panel_channel_id);
-
-    if (!channel || !channel.isTextBased()) {
-      return false;
-    }
-
-    const message = await channel.messages.fetch(config.panel_message_id);
-
-    await message.edit({
-      flags: MessageFlags.IsComponentsV2,
-      components: [buildClanBewerbungsContainer()]
-    });
-
-    log('Panel aktualisiert.');
-    return true;
-  } catch (error) {
-    log(`Panel konnte nicht aktualisiert werden: ${error.message}`);
-    clearPanelMessage();
-    return false;
-  }
-}
-
-async function sendInfoPanel(enabled) {
-  const config = getConfig();
-
-  if (!config.panel_channel_id) return;
-
-  try {
-    const channel = await client.channels.fetch(config.panel_channel_id);
-
-    if (!channel || !channel.isTextBased()) return;
-
-    await channel.send({
-      flags: MessageFlags.IsComponentsV2,
-      components: [buildInfoContainer(enabled)]
-    });
-
-    log('Info-Panel gesendet.');
-  } catch (error) {
-    log(`Info-Panel konnte nicht gesendet werden: ${error.message}`);
-  }
-}
-
 async function expireApplications() {
   const config = getConfig();
 
   if (config.applications_enabled !== 1) return;
 
   setApplicationsEnabled(false);
-  log('Bewerbungsphase abgelaufen – automatisch deaktiviert.');
+  console.log('[CLAN PANEL] Bewerbungsphase abgelaufen – automatisch deaktiviert.');
 
   await updateClanBewerbungsPanel();
-  await sendInfoPanel(false);
 }
 
 function scheduleExpiry() {
@@ -272,12 +165,10 @@ function scheduleExpiry() {
   }, delay);
 
   expiryTimers.set('main', timer);
-  log(`Ablauf-Timer gesetzt (${new Date(config.applications_until).toISOString()}).`);
+  console.log(`[CLAN PANEL] Ablauf-Timer gesetzt (${new Date(config.applications_until).toISOString()}).`);
 }
 
 client.once(Events.ClientReady, () => {
-  console.log(`Logged in as: ${client.user.tag}`);
-
   for (const config of getEnabledConfigs()) {
     scheduleExpiry();
   }
@@ -379,6 +270,71 @@ async function handleUnverify(interaction) {
   });
 }
 
+function createClanBewerbungsContainer() {
+    const config = getConfig();
+    const open = isPhaseOpen(config);
+    const until = config.applications_until
+        ? `\n**Bewerbungen bis:** <t:${Math.floor(config.applications_until / 1000)}:f> (<t:${Math.floor(config.applications_until / 1000)}:R>)`
+        : '';
+
+    return new ContainerBuilder()
+        .addTextDisplayComponents(
+            new TextDisplayBuilder().setContent(
+                '# yayk Clan Bewerbung'
+            )
+        )
+        .addSeparatorComponents(new SeparatorBuilder())
+        .addTextDisplayComponents(
+            new TextDisplayBuilder().setContent(
+                `**Clan:** ${config.clan}\n` +
+                `**Preis:** ${config.preis}${until}\n\n` +
+                `**Bewerbungsstatus:** ${open ? '🟢 Geöffnet' : '🔴 Geschlossen'}`
+            )
+        )
+        .addSeparatorComponents(new SeparatorBuilder())
+        .addActionRowComponents(
+            new ActionRowBuilder().addComponents(
+                new ButtonBuilder()
+                    .setCustomId('clan_bewerbung_start')
+                    .setLabel('Jetzt bewerben')
+                    .setStyle(ButtonStyle.Success)
+                    .setDisabled(!open)
+            )
+        );
+}
+
+async function updateClanBewerbungsPanel() {
+    const config = getConfig();
+
+    if (!config.panel_channel_id || !config.panel_message_id) {
+        return false;
+    }
+
+    try {
+        const channel = await client.channels.fetch(
+            config.panel_channel_id
+        );
+
+        if (!channel || !channel.isTextBased()) {
+            return false;
+        }
+
+        const message = await channel.messages.fetch(
+            config.panel_message_id
+        );
+
+        await message.edit({
+            flags: MessageFlags.IsComponentsV2,
+            components: [createClanBewerbungsContainer()]
+        });
+
+        return true;
+    } catch (error) {
+        console.error('[CLAN PANEL] Aktualisierung fehlgeschlagen:', error);
+        return false;
+    }
+}
+
 client.on(Events.InteractionCreate, async (interaction) => {
   if (!interaction.isChatInputCommand()) return;
 
@@ -404,7 +360,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
 
         const message = await interaction.channel.send({
             flags: MessageFlags.IsComponentsV2,
-            components: [buildClanBewerbungsContainer()]
+            components: [createClanBewerbungsContainer()]
         });
 
         setPanelMessage(
@@ -456,19 +412,6 @@ client.on(Events.InteractionCreate, async (interaction) => {
                     expiryTimers.delete('main');
                 }
             }
-
-            await updateClanBewerbungsPanel();
-
-            await interaction.reply({
-                flags: V2_EPHEMERAL,
-                components: [
-                    infoContainer(
-                        `### ✅ Clan-Konfiguration aktualisiert\nDie Clan-Bewerbung ist jetzt **${enabled ? 'aktiviert' : 'deaktiviert'}**.`
-                    )
-                ]
-            });
-
-            return sendInfoPanel(enabled);
         } else if (subcommand === 'bewerbungsphase') {
             const input = interaction.options.getString('dauer', true);
             const duration = parseDuration(input);
@@ -486,24 +429,13 @@ client.on(Events.InteractionCreate, async (interaction) => {
 
             setApplicationsUntil(duration);
             scheduleExpiry();
-
-            const config = getConfig();
-            const until = config.applications_until;
-
-            await updateClanBewerbungsPanel();
-
-            return interaction.reply({
-                flags: V2_EPHEMERAL,
-                components: [
-                    infoContainer(
-                        `### ✅ Bewerbungsphase gesetzt\nDie Bewerbungsphase läuft bis <t:${Math.floor(until / 1000)}:f> (<t:${Math.floor(until / 1000)}:R>).`
-                    )
-                ]
-            });
         }
 
         const updated = await updateClanBewerbungsPanel();
         const config = getConfig();
+        const until = config.applications_until
+            ? `<t:${Math.floor(config.applications_until / 1000)}:f> (<t:${Math.floor(config.applications_until / 1000)}:R>)`
+            : '–';
 
         return interaction.reply({
             flags: V2_EPHEMERAL,
@@ -512,6 +444,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
                     '### ✅ Clan-Konfiguration aktualisiert\n\n' +
                     `**Clan:** ${config.clan}\n` +
                     `**Preis:** ${config.preis}\n` +
+                    `**Bewerbungsphase:** ${until}\n` +
                     `**Bewerbungen:** ${isPhaseOpen(config) ? 'Geöffnet' : 'Geschlossen'}\n\n` +
                     `**Panel:** ${updated ? 'Automatisch aktualisiert' : 'Kein gespeichertes Panel gefunden.'}`
                 )
