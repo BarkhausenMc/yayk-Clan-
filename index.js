@@ -35,7 +35,9 @@ const {
   ChannelType,
   StringSelectMenuBuilder,
   StringSelectMenuOptionBuilder,
-  LabelBuilder
+  LabelBuilder,
+  MediaGalleryBuilder,
+  MediaGalleryItemBuilder
 } = require('discord.js');
 
 const {
