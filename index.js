@@ -308,7 +308,7 @@ function createClanBewerbungsContainer() {
             new MediaGalleryBuilder()
                 .addItems(
                     new MediaGalleryItemBuilder()
-                        .setURL('https://yayk-clan-website.flo.asksven.io/yayk.jpg')
+                        .setURL('https://yayk-clan-website.flo.asksven.io/yaykskiaggu.png')
                 )
         )
 
