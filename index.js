@@ -574,9 +574,9 @@ client.on(Events.InteractionCreate, async (interaction) => {
 
       try {
         const answers = {
-          mc: interaction.fields.getTextInputValue('mc_twitch'),
-          infos: interaction.fields.getTextInputValue('infos'),
-          weitere: interaction.fields.getTextInputValue('weitere')
+          mc: interaction.fields.getTextInputValue('ingame+twitchName'),
+          infos: interaction.fields.getTextInputValue('generelInfos'),
+          weitere: interaction.fields.getTextInputValue('furtherInfos')
         };
 
         const config = getConfig();
@@ -627,14 +627,14 @@ client.on(Events.InteractionCreate, async (interaction) => {
         const container = new ContainerBuilder()
           .addTextDisplayComponents(
             new TextDisplayBuilder().setContent(
-              '# :yaykFingerbite: Neue Clan Bewerbung :yaykFingerbite:\n' +
-              '### Eine neue Bewerbung wartet auf Prüfung! :FeelsDankMan:'
+              '# <:yaykFingerbite:1475143459626160330> Neue Clan Bewerbung <:yaykFingerbite:1475143459626160330>\n' +
+              '### Eine neue Bewerbung wartet auf Prüfung! <:FeelsDankMan:1460859192100524189>'
             )
           )
           .addSeparatorComponents(new SeparatorBuilder())
           .addTextDisplayComponents(
             new TextDisplayBuilder().setContent(
-              '## :information_source: Bewerber-Informationen\n' +
+              '## ℹ️ Bewerber-Informationen\n' +
               `**Discord:** <@${interaction.user.id}>\n` +
               `**Beworben am:** <t:${Math.floor(Date.now() / 1000)}:f>`
             )
