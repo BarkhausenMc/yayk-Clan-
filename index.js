@@ -298,9 +298,16 @@ function createClanBewerbungsContainer() {
 
         .addTextDisplayComponents(
             new TextDisplayBuilder().setContent(
-                '# :yaykFingerbite:  yayk Clan Bewerbung :yaykFingerbite: \n' +
-                '### Werde ein Teil der yayk Community! :FeelsDankMan:'
+                '# :yaykFingerbite:  yayk Clan Bewerbung :yaykFingerbite:' 
             )
+        )
+
+        .addMediaGalleryComponents(
+            new MediaGalleryBuilder()
+                .addItems(
+                    new MediaGalleryItemBuilder()
+                        .setURL('https://yayk-clan-website.flo.asksven.io/yayk.jpg')
+                )
         )
 
         .addSeparatorComponents(
@@ -323,11 +330,10 @@ function createClanBewerbungsContainer() {
         .addTextDisplayComponents(
             new TextDisplayBuilder().setContent(
                 '## 📝 Dein Weg zu uns\n' +
-                '1. Klicke auf den `Jetzt bewerben` Button.\n' +
+                '1. Klicke auf den `📝 Jetzt bewerben` Button.\n' +
                 '2. Beantworte die Fragen im Bewerbungsformular.\n' +
                 '3. Dein persönliches Ticket wird automatisch erstellt.\n' +
-                '4. Alles weitere erfährst du im Ticket von unsrern Clan leadern.\n\n' +
-                '-# Wir freuen uns auf deine Bewerbung!'
+                '4. Alles weitere erfährst du im Ticket von unsrern Clan leadern.' 
             )
         )
 
@@ -339,8 +345,8 @@ function createClanBewerbungsContainer() {
             new TextDisplayBuilder().setContent(
                 `### ${open ? '🟢 Bewerbungen geöffnet' : '🔴 Bewerbungen geschlossen'}\n` +
                 (open
-                    ? 'Du kannst dich aktuell bei uns bewerben!'
-                    : 'Aktuell nehmen wir keine Bewerbungen entgegen.')
+                    ? 'Du kannst dich aktuell bei uns bewerben!\n-# Wir freuen uns auf deine Bewerbung!'
+                    : 'Aktuell nehmen wir keine Bewerbungen entgegen.\n-# Schau später wieder vorbei!')
             )
         )
 
