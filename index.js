@@ -285,38 +285,78 @@ async function handleUnverify(interaction) {
   });
 }
 
+
 function createClanBewerbungsContainer() {
     const config = getConfig();
     const open = isPhaseOpen(config);
+
     const until = config.applications_until
-        ? `\n**Bewerbungen bis:** <t:${Math.floor(config.applications_until / 1000)}:f> (<t:${Math.floor(config.applications_until / 1000)}:R>)`
+        ? `\n**Bewerbungsfrist:** <t:${Math.floor(config.applications_until / 1000)}:f> (<t:${Math.floor(config.applications_until / 1000)}:R>)`
         : '';
 
     return new ContainerBuilder()
+        .setAccentColor(open ? 0x2ECC71 : 0xED4245)
+
         .addTextDisplayComponents(
             new TextDisplayBuilder().setContent(
-                '# yayk Clan Bewerbung'
+                '# 🛡️ yayk Clan Bewerbung\n' +
+                '### Werde ein Teil von uns!'
             )
         )
-        .addSeparatorComponents(new SeparatorBuilder())
+
+        .addSeparatorComponents(
+            new SeparatorBuilder()
+        )
+
         .addTextDisplayComponents(
             new TextDisplayBuilder().setContent(
+                `## 📋 Clan-Informationen\n` +
                 `**Clan:** ${config.clan}\n` +
-                `**Preis:** ${config.preis}${until}\n\n` +
-                `**Bewerbungsstatus:** ${open ? '🟢 Geöffnet' : '🔴 Geschlossen'}`
+                `**Beitrittspreis:** ${config.preis}` +
+                `${until}`
             )
         )
-        .addSeparatorComponents(new SeparatorBuilder())
+
+        .addSeparatorComponents(
+            new SeparatorBuilder()
+        )
+
+        .addTextDisplayComponents(
+            new TextDisplayBuilder().setContent(
+                '## 📝 Dein Weg zu uns\n' +
+                '1. Klicke auf **Jetzt bewerben**.\n' +
+                '2. Beantworte die Fragen im Bewerbungsformular.\n' +
+                '3. Dein persönliches Ticket wird automatisch erstellt.\n' +
+                '4. Besprich deine Bewerbung direkt mit unseren Clan-Leadern.\n\n' +
+                'Wir freuen uns auf deine Bewerbung!'
+            )
+        )
+
+        .addSeparatorComponents(
+            new SeparatorBuilder()
+        )
+
+        .addTextDisplayComponents(
+            new TextDisplayBuilder().setContent(
+                `### ${open ? '🟢 Bewerbungen geöffnet' : '🔴 Bewerbungen geschlossen'}\n` +
+                (open
+                    ? 'Du kannst dich aktuell bei uns bewerben!'
+                    : 'Aktuell nehmen wir keine Bewerbungen entgegen.')
+            )
+        )
+
         .addActionRowComponents(
             new ActionRowBuilder().addComponents(
                 new ButtonBuilder()
                     .setCustomId('clan_bewerbung_start')
                     .setLabel('Jetzt bewerben')
+                    .setEmoji('📝')
                     .setStyle(ButtonStyle.Success)
                     .setDisabled(!open)
             )
         );
 }
+
 
 async function updateClanBewerbungsPanel() {
     const config = getConfig();
@@ -503,6 +543,20 @@ client.on(Events.InteractionCreate, async (interaction) => {
     }
 
     if (interaction.isButton() && interaction.customId === 'clan_bewerbung_start') {
+    const clanRoleIds = Object.values(CLAN_MEMBER_ROLES).filter(Boolean);
+    const hasClanRole = clanRoleIds.some(id => interaction.member.roles.cache.has(id));
+
+    if (hasClanRole) {
+      return interaction.reply({
+        flags: V2_EPHEMERAL,
+        components: [
+          infoContainer(
+            '### ❌ Bereits im Clan\nDu bist bereits Mitglied eines Clans und kannst dich deshalb nicht erneut bewerben.'
+          )
+        ]
+      });
+    }
+
     await interaction.showModal(createClanBewerbungModal());
     }
 
