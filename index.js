@@ -586,7 +586,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
     }
 
     if (interaction.isModalSubmit() && interaction.customId === 'clan_bewerbung_modal') {
-      if (interaction.replied || interaction.deferred) return;
+      console.log('[BEWERBUNG] Modal eingegangen von', interaction.user.tag);
 
       await interaction.deferReply({ flags: V2_EPHEMERAL });
 
@@ -597,7 +597,28 @@ client.on(Events.InteractionCreate, async (interaction) => {
           weitere: interaction.fields.getTextInputValue('weitere')
         };
 
-        const thread = await interaction.channel.threads.create({
+        const config = getConfig();
+
+        let channel = config.panel_channel_id
+          ? await interaction.client.channels.fetch(config.panel_channel_id).catch(() => null)
+          : interaction.channel;
+
+        if (!channel) channel = interaction.channel;
+
+        if (channel?.isThread?.()) channel = channel.parent;
+
+        if (!channel || !channel.isTextBased() || typeof channel.threads?.create !== 'function') {
+          return interaction.editReply({
+            flags: V2_EPHEMERAL,
+            components: [infoContainer(
+              '### ❌ Fehler\nDer Kanal für den Thread konnte nicht ermittelt werden.'
+            )]
+          });
+        }
+
+        console.log('[BEWERBUNG] Channel:', channel.id, channel.name, 'Typ:', channel.type);
+
+        const thread = await channel.threads.create({
           name: `Bewerbung - ${interaction.user.username}`.slice(0, 100),
           type: ChannelType.PrivateThread,
           autoArchiveDuration: 10080,
@@ -605,12 +626,12 @@ client.on(Events.InteractionCreate, async (interaction) => {
           reason: `Clan-Bewerbung von ${interaction.user.tag}`
         });
 
+        console.log('[BEWERBUNG] Thread erstellt:', thread.id);
+
         await thread.members.add(interaction.user.id);
 
         const leaderRoleIds = Object.values(CLAN_LEADER_ROLES).filter(Boolean);
-
         const allMembers = await interaction.guild.members.fetch();
-
         const leaderMembers = allMembers.filter(member =>
           leaderRoleIds.some(roleId => member.roles.cache.has(roleId))
         );
@@ -628,9 +649,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
               '### Eine neue Bewerbung wartet auf Prüfung! :FeelsDankMan:'
             )
           )
-          .addSeparatorComponents(
-            new SeparatorBuilder()
-          )
+          .addSeparatorComponents(new SeparatorBuilder())
           .addTextDisplayComponents(
             new TextDisplayBuilder().setContent(
               '## :information_source: Bewerber-Informationen\n' +
@@ -638,9 +657,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
               `**Beworben am:** <t:${Math.floor(Date.now() / 1000)}:f>`
             )
           )
-          .addSeparatorComponents(
-            new SeparatorBuilder()
-          )
+          .addSeparatorComponents(new SeparatorBuilder())
           .addTextDisplayComponents(
             new TextDisplayBuilder().setContent(
               '## 📝 Antworten\n' +
@@ -649,14 +666,10 @@ client.on(Events.InteractionCreate, async (interaction) => {
               `**Weitere Infos:**\n\`\`\`\n${answers.weitere}\n\`\`\``
             )
           )
-          .addSeparatorComponents(
-            new SeparatorBuilder()
-          )
+          .addSeparatorComponents(new SeparatorBuilder())
           .addTextDisplayComponents(
             new TextDisplayBuilder().setContent(
-              mentions
-                ? `### 🔔 Zur Prüfung\n${mentions}`
-                : '### 🔔 Zur Prüfung'
+              mentions ? `### 🔔 Zur Prüfung\n${mentions}` : '### 🔔 Zur Prüfung'
             )
           );
 
@@ -667,22 +680,18 @@ client.on(Events.InteractionCreate, async (interaction) => {
 
         return interaction.editReply({
           flags: V2_EPHEMERAL,
-          components: [
-            infoContainer(
-              `### ✅ Bewerbung eingegangen\nDeine Bewerbung wurde erstellt: <#${thread.id}>\n-# Die Clan Leader prüfen sie so schnell wie möglich.`
-            )
-          ]
+          components: [infoContainer(
+            `### ✅ Bewerbung eingegangen\nDeine Bewerbung wurde erstellt: <#${thread.id}>\n-# Die Clan Leader prüfen sie so schnell wie möglich.`
+          )]
         });
       } catch (error) {
-        console.error('[CLAN BEWERBUNG]', error);
+        console.error('[BEWERBUNG] Fehler:', error);
 
         return interaction.editReply({
           flags: V2_EPHEMERAL,
-          components: [
-            infoContainer(
-              '### ❌ Fehler\nDeine Bewerbung konnte nicht eingereicht werden. Melde dich bitte beim Clan Leader.'
-            )
-          ]
+          components: [infoContainer(
+            `### ❌ Fehler\n\`${error.message}\`\n-# Melde dich beim Clan Leader.`
+          )]
         }).catch(() => {});
       }
     }
