@@ -568,24 +568,6 @@ client.on(Events.InteractionCreate, async (interaction) => {
     }
 
     if (interaction.isModalSubmit() && interaction.customId === 'clan_bewerbung_modal') {
-
-        const name = interaction.fields.getTextInputValue('ingame+twitchName');
-        const ginfo = interaction.fields.getTextInputValue('generelInfos');
-        const finfo = interaction.fields.getTextInputValue('furtherInfos');
-
-        console.log('===== NEUE CLAN BEWERBUNG =====');
-        console.log(`Minecraft & Twitch: ${name}`);
-        console.log(`Allgemeine Infos: ${ginfo}`);
-        console.log(`Weitere Infos: ${finfo}`);
-        console.log('================================');
-
-        await interaction.reply({
-            content: 'Deine Clan-Bewerbung wurde erfolgreich abgeschickt!',
-            flags: MessageFlags.Ephemeral
-        });
-    }
-
-    if (interaction.isModalSubmit() && interaction.customId === 'clan_bewerbung_modal') {
       console.log('[BEWERBUNG] Modal eingegangen von', interaction.user.tag);
 
       await interaction.deferReply({ flags: V2_EPHEMERAL });
