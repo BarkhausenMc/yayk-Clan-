@@ -308,7 +308,7 @@ function createClanBewerbungsContainer() {
             new MediaGalleryBuilder()
                 .addItems(
                     new MediaGalleryItemBuilder()
-                        .setURL('https://yayk-clan-website.flo.asksven.io/yaykskiaggu.png')
+                        .setURL('https://yayk-clan-website.flo.asksven.io/yayk.png')
                 )
         )
 
@@ -583,6 +583,57 @@ client.on(Events.InteractionCreate, async (interaction) => {
             content: 'Deine Clan-Bewerbung wurde erfolgreich abgeschickt!',
             flags: MessageFlags.Ephemeral
         });
+    }
+
+    if (interaction.isModalSubmit() && interaction.customId === 'clan_bewerbung_modal') {
+      try {
+        const thread = await interaction.channel.threads.create({
+          name: `Bewerbung - ${interaction.user.username}`.slice(0, 100),
+          type: ChannelType.PrivateThread,
+          autoArchiveDuration: 10080,
+          invitable: false,
+          reason: `Clan-Bewerbung von ${interaction.user.tag}`
+        });
+
+        await thread.members.add(interaction.user.id);
+
+        const leaderRoleIds = Object.values(CLAN_LEADER_ROLES).filter(Boolean);
+        const mentions = leaderRoleIds.map(id => `<@&${id}>`).join(' ');
+
+        await thread.send({
+          flags: MessageFlags.IsComponentsV2,
+          components: [
+            new ContainerBuilder()
+              .addTextDisplayComponents(
+                new TextDisplayBuilder().setContent(
+                  mentions ? `Zur Prüfung: ${mentions}` : 'Zur Prüfung:'
+                ),
+                new TextDisplayBuilder().setContent(
+                  `## Neue Clan-Bewerbung\n<@${interaction.user.id}> hat sich beworben.`
+                )
+              )
+          ]
+        });
+
+        return interaction.reply({
+          flags: V2_EPHEMERAL,
+          components: [
+            infoContainer(
+              `### ✅ Bewerbung eingegangen\nDeine Bewerbung wurde erstellt: <#${thread.id}>`
+            )
+          ]
+        });
+      } catch (error) {
+        console.error(error);
+        return interaction.reply({
+          flags: V2_EPHEMERAL,
+          components: [
+            infoContainer(
+              '### ❌ Fehler\nDeine Bewerbung konnte nicht eingereicht werden. Melde dich bitte beim Clan Leader.'
+            )
+          ]
+        });
+      }
     }
 
   } catch (error) {
