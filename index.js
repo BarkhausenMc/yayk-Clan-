@@ -300,7 +300,7 @@ function createClanBewerbungsContainer() {
 
         .addTextDisplayComponents(
             new TextDisplayBuilder().setContent(
-                '# :yaykFingerbite:  yayk Clan Bewerbung :yaykFingerbite:' 
+                '# <:yaykFingerbite:1475143459626160330>  yayk Clan Bewerbung <:yaykFingerbite:1475143459626160330><:yaykFingerbite:1475143459626160330>' 
             )
         )
 
