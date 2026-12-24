@@ -300,7 +300,7 @@ function createClanBewerbungsContainer() {
 
         .addTextDisplayComponents(
             new TextDisplayBuilder().setContent(
-                '# <:yaykFingerbite:1475143459626160330>  yayk Clan Bewerbung <:yaykFingerbite:1475143459626160330><:yaykFingerbite:1475143459626160330>' 
+                '# <:yaykFingerbite:1475143459626160330>  yayk Clan Bewerbung <:yaykFingerbite:1475143459626160330>' 
             )
         )
 
@@ -331,7 +331,7 @@ function createClanBewerbungsContainer() {
 
         .addTextDisplayComponents(
             new TextDisplayBuilder().setContent(
-                '## 📝 Dein Weg zu uns\n' +
+                '## <:FeelsDankMan:1460859192100524189> Dein Weg zu uns\n' +
                 '1. Klicke auf den `📝 Jetzt bewerben` Button.\n' +
                 '2. Beantworte die Fragen im Bewerbungsformular.\n' +
                 '3. Dein persönliches Ticket wird automatisch erstellt.\n' +
