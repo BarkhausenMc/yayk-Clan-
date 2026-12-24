@@ -291,16 +291,15 @@ function createClanBewerbungsContainer() {
     const open = isPhaseOpen(config);
 
     const until = config.applications_until
-        ? `\n**Bewerbungsfrist:** <t:${Math.floor(config.applications_until / 1000)}:f> (<t:${Math.floor(config.applications_until / 1000)}:R>)`
+        ? `\n**Bewerbungsphase schließt in:** <t:${Math.floor(config.applications_until / 1000)}:f> (<t:${Math.floor(config.applications_until / 1000)}:R>)`
         : '';
 
     return new ContainerBuilder()
-        .setAccentColor(open ? 0x2ECC71 : 0xED4245)
 
         .addTextDisplayComponents(
             new TextDisplayBuilder().setContent(
-                '# 🛡️ yayk Clan Bewerbung\n' +
-                '### Werde ein Teil von uns!'
+                '# :yaykFingerbite:  yayk Clan Bewerbung :yaykFingerbite: \n' +
+                '### Werde ein Teil der yayk Community! :FeelsDankMan:'
             )
         )
 
@@ -310,9 +309,9 @@ function createClanBewerbungsContainer() {
 
         .addTextDisplayComponents(
             new TextDisplayBuilder().setContent(
-                `## 📋 Clan-Informationen\n` +
-                `**Clan:** ${config.clan}\n` +
-                `**Beitrittspreis:** ${config.preis}` +
+                `## :information_source: Clan-Bewerbung-Informationen\n` +
+                `**Clan:** \`${config.clan}\`\n` +
+                `**Beitrittspreis:** \`${config.preis}\`` +
                 `${until}`
             )
         )
@@ -324,11 +323,11 @@ function createClanBewerbungsContainer() {
         .addTextDisplayComponents(
             new TextDisplayBuilder().setContent(
                 '## 📝 Dein Weg zu uns\n' +
-                '1. Klicke auf **Jetzt bewerben**.\n' +
+                '1. Klicke auf den `Jetzt bewerben` Button.\n' +
                 '2. Beantworte die Fragen im Bewerbungsformular.\n' +
                 '3. Dein persönliches Ticket wird automatisch erstellt.\n' +
-                '4. Besprich deine Bewerbung direkt mit unseren Clan-Leadern.\n\n' +
-                'Wir freuen uns auf deine Bewerbung!'
+                '4. Alles weitere erfährst du im Ticket von unsrern Clan leadern.\n\n' +
+                '-# Wir freuen uns auf deine Bewerbung!'
             )
         )
 
