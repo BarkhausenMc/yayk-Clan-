@@ -586,7 +586,17 @@ client.on(Events.InteractionCreate, async (interaction) => {
     }
 
     if (interaction.isModalSubmit() && interaction.customId === 'clan_bewerbung_modal') {
+      if (interaction.replied || interaction.deferred) return;
+
+      await interaction.deferReply({ flags: V2_EPHEMERAL });
+
       try {
+        const answers = {
+          mc: interaction.fields.getTextInputValue('mc_twitch'),
+          infos: interaction.fields.getTextInputValue('infos'),
+          weitere: interaction.fields.getTextInputValue('weitere')
+        };
+
         const thread = await interaction.channel.threads.create({
           name: `Bewerbung - ${interaction.user.username}`.slice(0, 100),
           type: ChannelType.PrivateThread,
@@ -598,41 +608,82 @@ client.on(Events.InteractionCreate, async (interaction) => {
         await thread.members.add(interaction.user.id);
 
         const leaderRoleIds = Object.values(CLAN_LEADER_ROLES).filter(Boolean);
+
+        const allMembers = await interaction.guild.members.fetch();
+
+        const leaderMembers = allMembers.filter(member =>
+          leaderRoleIds.some(roleId => member.roles.cache.has(roleId))
+        );
+
+        for (const member of leaderMembers.values()) {
+          await thread.members.add(member.id).catch(() => {});
+        }
+
         const mentions = leaderRoleIds.map(id => `<@&${id}>`).join(' ');
+
+        const container = new ContainerBuilder()
+          .addTextDisplayComponents(
+            new TextDisplayBuilder().setContent(
+              '# :yaykFingerbite: Neue Clan Bewerbung :yaykFingerbite:\n' +
+              '### Eine neue Bewerbung wartet auf Prüfung! :FeelsDankMan:'
+            )
+          )
+          .addSeparatorComponents(
+            new SeparatorBuilder()
+          )
+          .addTextDisplayComponents(
+            new TextDisplayBuilder().setContent(
+              '## :information_source: Bewerber-Informationen\n' +
+              `**Discord:** <@${interaction.user.id}>\n` +
+              `**Beworben am:** <t:${Math.floor(Date.now() / 1000)}:f>`
+            )
+          )
+          .addSeparatorComponents(
+            new SeparatorBuilder()
+          )
+          .addTextDisplayComponents(
+            new TextDisplayBuilder().setContent(
+              '## 📝 Antworten\n' +
+              `**Minecraft & Twitch:**\n\`\`\`\n${answers.mc}\n\`\`\`\n` +
+              `**Allgemeine Infos:**\n\`\`\`\n${answers.infos}\n\`\`\`\n` +
+              `**Weitere Infos:**\n\`\`\`\n${answers.weitere}\n\`\`\``
+            )
+          )
+          .addSeparatorComponents(
+            new SeparatorBuilder()
+          )
+          .addTextDisplayComponents(
+            new TextDisplayBuilder().setContent(
+              mentions
+                ? `### 🔔 Zur Prüfung\n${mentions}`
+                : '### 🔔 Zur Prüfung'
+            )
+          );
 
         await thread.send({
           flags: MessageFlags.IsComponentsV2,
-          components: [
-            new ContainerBuilder()
-              .addTextDisplayComponents(
-                new TextDisplayBuilder().setContent(
-                  mentions ? `Zur Prüfung: ${mentions}` : 'Zur Prüfung:'
-                ),
-                new TextDisplayBuilder().setContent(
-                  `## Neue Clan-Bewerbung\n<@${interaction.user.id}> hat sich beworben.`
-                )
-              )
-          ]
+          components: [container]
         });
 
-        return interaction.reply({
+        return interaction.editReply({
           flags: V2_EPHEMERAL,
           components: [
             infoContainer(
-              `### ✅ Bewerbung eingegangen\nDeine Bewerbung wurde erstellt: <#${thread.id}>`
+              `### ✅ Bewerbung eingegangen\nDeine Bewerbung wurde erstellt: <#${thread.id}>\n-# Die Clan Leader prüfen sie so schnell wie möglich.`
             )
           ]
         });
       } catch (error) {
-        console.error(error);
-        return interaction.reply({
+        console.error('[CLAN BEWERBUNG]', error);
+
+        return interaction.editReply({
           flags: V2_EPHEMERAL,
           components: [
             infoContainer(
               '### ❌ Fehler\nDeine Bewerbung konnte nicht eingereicht werden. Melde dich bitte beim Clan Leader.'
             )
           ]
-        });
+        }).catch(() => {});
       }
     }
 
