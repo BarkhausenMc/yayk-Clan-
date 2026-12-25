@@ -627,8 +627,8 @@ client.on(Events.InteractionCreate, async (interaction) => {
         const container = new ContainerBuilder()
           .addTextDisplayComponents(
             new TextDisplayBuilder().setContent(
-              '# <:yaykCinema1:1544725512348504104> Neue Clan Bewerbung <:yaykCinema3:1544725515141648384>\n' +
-              (mentions ? `||${mentions}||` : '-# Pinge einer der Clan Leader Rollen')
+              '# <:peepoHappy:1469461341482782762> Neue Clan Bewerbung <:peepoHappy:1469461341482782762>\n' +
+              (mentions ? `-# ||${mentions}||` : '-# Pinge einer der Clan Leader Rollen')
             )
           )
           .addSeparatorComponents(new SeparatorBuilder())
