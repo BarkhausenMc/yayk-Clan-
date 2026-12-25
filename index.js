@@ -120,6 +120,7 @@ const V2_EPHEMERAL = MessageFlags.IsComponentsV2 | MessageFlags.Ephemeral;
 
 const expiryTimers = new Map();
 const applicationThreads = new Map();
+const ticketMessages = new Map();
 
 function parseDuration(input) {
   const match = /^(\d+)\s*([mhdw])$/i.exec(input.trim());
@@ -745,10 +746,12 @@ client.on(Events.InteractionCreate, async (interaction) => {
             )
           );
 
-        await thread.send({
+        const ticketMessage = await thread.send({
           flags: MessageFlags.IsComponentsV2,
           components: [container]
         });
+
+        ticketMessages.set(thread.id, ticketMessage.id);
 
         return interaction.editReply({
           flags: V2_EPHEMERAL,
@@ -791,6 +794,8 @@ client.on(Events.InteractionCreate, async (interaction) => {
       try {
         const member = await interaction.guild.members.fetch(applicantId);
         await member.roles.add(roleId, 'Clan-Bewerbung angenommen');
+
+        await disableTicketButtons(interaction.channel, ['clan_bewerbung_accept', 'clan_bewerbung_reject']);
 
         await interaction.channel.send({
           flags: MessageFlags.IsComponentsV2,
@@ -840,6 +845,8 @@ client.on(Events.InteractionCreate, async (interaction) => {
           )
         ]
       });
+
+      await disableTicketButtons(interaction.channel, ['clan_bewerbung_accept', 'clan_bewerbung_reject']);
 
       return interaction.reply({
         flags: V2_EPHEMERAL,
@@ -891,6 +898,34 @@ client.on(Events.InteractionCreate, async (interaction) => {
 
       return closeTicket(interaction);
     }
+
+    async function disableTicketButtons(channel, customIds) {
+  const messageId = ticketMessages.get(channel.id);
+  if (!messageId) return;
+
+  try {
+    const message = await channel.messages.fetch(messageId);
+
+    const raw = message.components.map(component =>
+      typeof component.toJSON === 'function' ? component.toJSON() : component
+    );
+
+    const disable = (node) => {
+      if (!node || typeof node !== 'object') return;
+      if (Array.isArray(node.components)) node.components.forEach(disable);
+      if (node.type === 2 && customIds.includes(node.custom_id)) node.disabled = true;
+    };
+
+    raw.forEach(disable);
+
+    await message.edit({
+      flags: MessageFlags.IsComponentsV2,
+      components: raw
+    });
+  } catch (error) {
+    console.error('[TICKET] Buttons konnten nicht aktualisiert werden:', error.message);
+  }
+}
 
   } catch (error) {
     console.error(error);

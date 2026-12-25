@@ -30,8 +30,8 @@ CREATE TABLE IF NOT EXISTS verifications (
 db.exec(`
 CREATE TABLE IF NOT EXISTS clan_config (
     id INTEGER PRIMARY KEY,
-    clan TEXT NOT NULL DEFAULT 'yayk main',
-    preis TEXT NOT NULL DEFAULT '10€',
+    clan TEXT NOT NULL DEFAULT 'yayk5',
+    preis TEXT NOT NULL DEFAULT '500m',
     applications_until INTEGER,
     applications_enabled INTEGER NOT NULL DEFAULT 1,
     panel_channel_id TEXT,
