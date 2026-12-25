@@ -405,7 +405,7 @@ function createClanBewerbungModal() {
     const nameMcInput = new TextInputBuilder()
         .setCustomId('ingameName')
         .setLabel('Minecraft Name')
-        .setPlaceholder('z.b. HOENIX318 ')
+        .setPlaceholder('z.b. PHOENIX318 ')
         .setStyle(TextInputStyle.Short)
         .setRequired(true);
 
