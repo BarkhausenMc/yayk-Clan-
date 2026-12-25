@@ -622,14 +622,13 @@ client.on(Events.InteractionCreate, async (interaction) => {
           await thread.members.add(member.id).catch(() => {});
         }
 
-        const mentions = leaderRoleIds.map(id => `||<@&${id}>||`).join(' ');
+        const mentions = leaderRoleIds.map(id => `<@&${id}>`).join(' ');
 
         const container = new ContainerBuilder()
           .addTextDisplayComponents(
             new TextDisplayBuilder().setContent(
-              '# <:JAAA:1490327906587771071> Neue Clan Bewerbung <:JAAA:1490327906587771071>\n' +
-              `### <:yaykCinema1:1544725512348504104><:yaykCinema2:1544725513371652188><:yaykCinema3:1544725515141648384> Eine neue Clan-bewerbung von: ?<@${interaction.user.id}>\n` +
-              (mentions ? `-# An die Clan Leader\n${mentions}` : '-# An die Clan Leader')
+              '# <:yaykCinema1:1544725512348504104> Neue Clan Bewerbung <:yaykCinema3:1544725515141648384>\n' +
+              (mentions ? `||${mentions}||` : '-# Pinge einer der Clan Leader Rollen')
             )
           )
           .addSeparatorComponents(new SeparatorBuilder())
