@@ -125,6 +125,7 @@ const V2_EPHEMERAL = MessageFlags.IsComponentsV2 | MessageFlags.Ephemeral;
 const expiryTimers = new Map();
 const applicationThreads = new Map();
 const ticketMessages = new Map();
+const promotionThreads = new Map();
 
 function parseDuration(input) {
   const match = /^(\d+)\s*([mhdw])$/i.exec(input.trim());
@@ -365,7 +366,12 @@ function createClanBewerbungsContainer() {
                     .setLabel('Jetzt bewerben')
                     .setEmoji('📝')
                     .setStyle(ButtonStyle.Success)
-                    .setDisabled(!open)
+                    .setDisabled(!open),
+                new ButtonBuilder()
+                    .setCustomId('clan_promotion_start')
+                    .setLabel('Clan Aufsteigen')
+                    .setEmoji('⬆️')
+                    .setStyle(ButtonStyle.Primary)
             )
         );
 }
@@ -510,6 +516,61 @@ async function closeTicket(interaction) {
       console.error('[TICKET] Konnte nicht geschlossen werden:', error.message);
     }
   }, 5000);
+}
+
+function getMemberRoleIdForClan(clan) {
+  const key = clan === 'TRADE' ? 'trader' : clan;
+  return CLAN_MEMBER_ROLES[key] || null;
+}
+
+function getLeaderRoleIdForClan(clan) {
+  const key = clan === 'TRADE' ? 'TRADE leader' : `${clan} leader`;
+  return CLAN_LEADER_ROLES[key] || null;
+}
+
+function getCurrentClanFromMember(member) {
+  for (const [key, roleId] of Object.entries(CLAN_MEMBER_ROLES)) {
+    if (roleId && member?.roles?.cache?.has(roleId)) {
+      return key === 'trader' ? 'TRADE' : key;
+    }
+  }
+  return null;
+}
+
+function createPromotionModal(member) {
+  const currentClan = getCurrentClanFromMember(member);
+
+  const options = CLANS
+    .filter(clan => clan !== currentClan)
+    .filter(clan => {
+      const roleId = getMemberRoleIdForClan(clan);
+      return roleId && !member.roles.cache.has(roleId);
+    })
+    .map(clan => new StringSelectMenuOptionBuilder().setLabel(clan).setValue(clan));
+
+  return new ModalBuilder()
+    .setCustomId('clan_promotion_modal')
+    .setTitle('Clan Aufsteigen')
+    .addComponents(
+      new LabelBuilder()
+        .setLabel('In welchen Clan möchtest du wechseln?')
+        .setStringSelectMenuComponent(
+          new StringSelectMenuBuilder()
+            .setCustomId('target_clan')
+            .setPlaceholder('Wunsch-Clan wählen')
+            .addOptions(options)
+        ),
+      new LabelBuilder()
+        .setLabel('Warum möchtest du wechseln?')
+        .setTextInputComponent(
+          new TextInputBuilder()
+            .setCustomId('promotion_reason')
+            .setStyle(TextInputStyle.Paragraph)
+            .setPlaceholder('Ich möchte wechseln, weil...')
+            .setRequired(true)
+            .setMaxLength(500)
+        )
+    );
 }
 
 client.on(Events.InteractionCreate, async (interaction) => {
@@ -846,6 +907,53 @@ client.on(Events.InteractionCreate, async (interaction) => {
         });
       }
 
+      const promotion = promotionThreads.get(interaction.channelId);
+
+      if (promotion) {
+        try {
+          const member = await interaction.guild.members.fetch(promotion.userId);
+          const oldRoleId = getMemberRoleIdForClan(promotion.fromClan);
+          const newRoleId = getMemberRoleIdForClan(promotion.toClan);
+
+          if (!newRoleId) {
+            return interaction.reply({
+              flags: V2_EPHEMERAL,
+              components: [infoContainer('### ❌ Fehler\nDie Ziel-Clan-Rolle ist nicht konfiguriert.')]
+            });
+          }
+
+          if (oldRoleId && member.roles.cache.has(oldRoleId)) {
+            await member.roles.remove(oldRoleId, 'Clan-Wechsel');
+          }
+
+          await member.roles.add(newRoleId, 'Clan-Wechsel');
+
+          await interaction.channel.send({
+            flags: MessageFlags.IsComponentsV2,
+            components: [
+              new ContainerBuilder().addTextDisplayComponents(
+                new TextDisplayBuilder().setContent(
+                  `### ✅ Wechsel angenommen\n<@${promotion.userId}> wurde von <@${interaction.user.id}> von **${promotion.fromClan}** nach **${promotion.toClan}** verschoben.`
+                )
+              )
+            ]
+          });
+
+          await disableTicketButtons(interaction.channel, ['clan_bewerbung_accept', 'clan_bewerbung_reject']);
+
+          return interaction.reply({
+            flags: V2_EPHEMERAL,
+            components: [infoContainer(`### ✅ Aufgenommen\n<@${promotion.userId}> ist jetzt in **${promotion.toClan}**.`)]
+          });
+        } catch (error) {
+          console.error('[WECHSEL] Rollen konnten nicht geändert werden:', error.message);
+          return interaction.reply({
+            flags: V2_EPHEMERAL,
+            components: [infoContainer(`### ❌ Fehler\nRollen konnten nicht geändert werden.\n\`${error.message}\``)]
+          });
+        }
+      }
+
       try {
         const member = await interaction.guild.members.fetch(applicantId);
         await member.roles.add(roleId, 'Clan-Bewerbung angenommen');
@@ -887,6 +995,11 @@ client.on(Events.InteractionCreate, async (interaction) => {
 
       const reason = (interaction.fields.getTextInputValue('reason') || '').trim();
       const applicantId = applicationThreads.get(interaction.channelId);
+      const promotion = promotionThreads.get(interaction.channelId);
+      const headline = promotion ? '❌ Wechsel abgelehnt' : '❌ Bewerbung abgelehnt';
+      const subject = promotion
+        ? `${applicantId ? `<@${applicantId}>` : 'Der Bewerber'} darf nicht von **${promotion.fromClan}** nach **${promotion.toClan}** wechseln.`
+        : `${applicantId ? `<@${applicantId}>` : 'Der Bewerber'} wurde abgelehnt.`;
 
       await interaction.channel.send({
         flags: MessageFlags.IsComponentsV2,
@@ -981,6 +1094,168 @@ client.on(Events.InteractionCreate, async (interaction) => {
     console.error('[TICKET] Buttons konnten nicht aktualisiert werden:', error.message);
   }
 }
+
+    if (interaction.isButton() && interaction.customId === 'clan_promotion_start') {
+      const currentClan = getCurrentClanFromMember(interaction.member);
+
+      if (!currentClan) {
+        return interaction.reply({
+          flags: V2_EPHEMERAL,
+          components: [infoContainer('### ❌ Kein Clan\nDu bist in keinem Clan und kannst deshalb nicht aufsteigen.')]
+        });
+      }
+
+      if (CLANS.length <= 1) {
+        return interaction.reply({
+          flags: V2_EPHEMERAL,
+          components: [infoContainer('### ℹ️ Kein Ziel-Clan\nEs ist kein anderer Clan verfügbar.')]
+        });
+      }
+
+      return interaction.showModal(createPromotionModal(interaction.member));
+    }
+
+    if (interaction.isModalSubmit() && interaction.customId === 'clan_promotion_modal') {
+      await interaction.deferReply({ flags: V2_EPHEMERAL });
+
+      try {
+        const targetClan = interaction.fields.getStringSelectValues('target_clan')[0];
+        const reason = interaction.fields.getTextInputValue('promotion_reason');
+        const currentClan = getCurrentClanFromMember(interaction.member);
+
+        if (!currentClan) {
+          return interaction.editReply({
+            flags: V2_EPHEMERAL,
+            components: [infoContainer('### ❌ Kein Clan\nDu bist in keinem Clan mehr und kannst nicht aufsteigen.')]
+          });
+        }
+
+        const targetRoleId = getMemberRoleIdForClan(targetClan);
+
+        if (!targetRoleId || interaction.member.roles.cache.has(targetRoleId)) {
+          return interaction.editReply({
+            flags: V2_EPHEMERAL,
+            components: [infoContainer('### ❌ Bereits im Clan\nDu bist bereits Mitglied dieses Clans.')]
+          });
+        }
+
+        const config = getConfig();
+
+        let channel = config.panel_channel_id
+          ? await interaction.client.channels.fetch(config.panel_channel_id).catch(() => null)
+          : interaction.channel;
+
+        if (!channel) channel = interaction.channel;
+        if (channel?.isThread?.()) channel = channel.parent;
+
+        if (!channel || !channel.isTextBased() || typeof channel.threads?.create !== 'function') {
+          return interaction.editReply({
+            flags: V2_EPHEMERAL,
+            components: [infoContainer('### ❌ Fehler\nDer Kanal für den Thread konnte nicht ermittelt werden.')]
+          });
+        }
+
+        const thread = await channel.threads.create({
+          name: `Clan-Wechsel - ${interaction.user.username}`.slice(0, 100),
+          type: ChannelType.PrivateThread,
+          autoArchiveDuration: 10080,
+          invitable: false,
+          reason: `Clan-Wechsel von ${interaction.user.tag}`
+        });
+
+        await thread.members.add(interaction.user.id);
+
+        const leaderRoleIds = [
+          getLeaderRoleIdForClan(currentClan),
+          getLeaderRoleIdForClan(targetClan)
+        ].filter(Boolean);
+
+        const allMembers = await interaction.guild.members.fetch();
+        const leaderMembers = allMembers.filter(member =>
+          leaderRoleIds.some(roleId => member.roles.cache.has(roleId))
+        );
+
+        for (const member of leaderMembers.values()) {
+          await thread.members.add(member.id).catch(() => {});
+        }
+
+        const mentions = leaderRoleIds.map(id => `<@&${id}>`).join(' ');
+
+        const container = new ContainerBuilder()
+          .addTextDisplayComponents(
+            new TextDisplayBuilder().setContent(
+              '# <:peepoHappy:1469461341482782762> Neue Clan-Wechsel Anfrage <:peepoHappy:1469461341482782762>\n' +
+              (mentions ? `-# ||${mentions}||` : '-# Pinge einer der Clan Leader Rollen')
+            )
+          )
+          .addSeparatorComponents(new SeparatorBuilder())
+          .addTextDisplayComponents(
+            new TextDisplayBuilder().setContent(
+              '## ℹ️ Bewerber-Informationen\n' +
+              `**Discord:** <@${interaction.user.id}>\n` +
+              `**Gestellt am:** <t:${Math.floor(Date.now() / 1000)}:f>`
+            )
+          )
+          .addSeparatorComponents(new SeparatorBuilder())
+          .addTextDisplayComponents(
+            new TextDisplayBuilder().setContent(
+              '## 📝 Angaben\n' +
+              `**Aktueller Clan:**\n\`\`\`\n${currentClan}\n\`\`\`\n` +
+              `**Wunsch-Clan:**\n\`\`\`\n${targetClan}\n\`\`\`\n` +
+              `**Begründung:**\n\`\`\`\n${reason}\n\`\`\``
+            )
+          )
+          .addSeparatorComponents(new SeparatorBuilder())
+          .addActionRowComponents(
+            new ActionRowBuilder().addComponents(
+              new ButtonBuilder()
+                .setCustomId('clan_bewerbung_accept')
+                .setLabel('Wechsel annehmen')
+                .setEmoji('✅')
+                .setStyle(ButtonStyle.Success),
+              new ButtonBuilder()
+                .setCustomId('clan_bewerbung_reject')
+                .setLabel('Wechsel ablehnen')
+                .setEmoji('❌')
+                .setStyle(ButtonStyle.Danger),
+              new ButtonBuilder()
+                .setCustomId('clan_bewerbung_close')
+                .setLabel('Ticket schließen')
+                .setEmoji('🔒')
+                .setStyle(ButtonStyle.Secondary)
+            )
+          );
+
+        const ticketMessage = await thread.send({
+          flags: MessageFlags.IsComponentsV2,
+          components: [container]
+        });
+
+        ticketMessages.set(thread.id, ticketMessage.id);
+        applicationThreads.set(thread.id, interaction.user.id);
+        promotionThreads.set(thread.id, {
+          userId: interaction.user.id,
+          fromClan: currentClan,
+          toClan: targetClan
+        });
+
+        return interaction.editReply({
+          flags: V2_EPHEMERAL,
+          components: [infoContainer(
+            `### ✅ Anfrage eingegangen\nDeine Wechsel-Anfrage wurde erstellt: <#${thread.id}>\n-# Die Clan Leader prüfen sie so schnell wie möglich.`
+          )]
+        });
+      } catch (error) {
+        console.error('[WECHSEL] Fehler:', error);
+
+        return interaction.editReply({
+          flags: V2_EPHEMERAL,
+          components: [infoContainer(
+            `### ❌ Fehler\n\`${error.message}\`\n-# Melde dich beim Clan Leader.`
+          )]
+        }).catch(() => {});
+      }
+    }
 
   } catch (error) {
     console.error(error);
