@@ -42,6 +42,18 @@ INSERT OR IGNORE INTO clan_config (id)
 VALUES (1);
 `);
 
+// ==========================================
+// CLAN BLACKLIST
+// ==========================================
+
+db.exec(`
+CREATE TABLE IF NOT EXISTS clan_blacklist (
+    discord_id TEXT PRIMARY KEY,
+    reason TEXT,
+    created_at INTEGER NOT NULL
+);
+`);
+
 const clanColumns = db.prepare(`PRAGMA table_info(clan_config)`).all().map(c => c.name);
 
 if (!clanColumns.includes('applications_until')) {
@@ -144,6 +156,27 @@ const clearPanelMessageStmt = db.prepare(`
 `);
 
 // ==========================================
+// CLAN CONFIG BLACKLIST
+// ==========================================
+const insertBlacklistStmt = db.prepare(`
+    INSERT INTO clan_blacklist (discord_id, reason, created_at)
+    VALUES (?, ?, ?)
+    ON CONFLICT(discord_id) DO UPDATE SET reason = excluded.reason
+`);
+
+const deleteBlacklistStmt = db.prepare(`
+    DELETE FROM clan_blacklist WHERE discord_id = ?
+`);
+
+const getBlacklistStmt = db.prepare(`
+    SELECT * FROM clan_blacklist WHERE discord_id = ?
+`);
+
+const getBlacklistAllStmt = db.prepare(`
+    SELECT * FROM clan_blacklist ORDER BY created_at DESC
+`);
+
+// ==========================================
 // CLAN CONFIG FUNCTIONS
 // ==========================================
 
@@ -195,6 +228,22 @@ function clearPanelMessage() {
     clearPanelMessageStmt.run();
 }
 
+function addToBlacklist(discordId, reason) {
+    insertBlacklistStmt.run(discordId, reason || null, Date.now());
+}
+
+function removeFromBlacklist(discordId) {
+    return deleteBlacklistStmt.run(discordId).changes > 0;
+}
+
+function getBlacklistEntry(discordId) {
+    return getBlacklistStmt.get(discordId);
+}
+
+function getBlacklist() {
+    return getBlacklistAllStmt.all();
+}
+
 // ==========================================
 // EXPORTS
 // ==========================================
@@ -222,5 +271,9 @@ module.exports = {
     setApplicationsEnabled,
     setApplicationsUntil,
     setPanelMessage,
-    clearPanelMessage
+    clearPanelMessage,
+    addToBlacklist,
+    removeFromBlacklist,
+    getBlacklistEntry,
+    getBlacklist
 };

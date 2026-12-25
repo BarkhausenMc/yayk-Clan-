@@ -88,6 +88,36 @@ const commands = [
                 )
         )
 
+        .addSubcommand(subcommand =>
+            subcommand
+                .setName('blacklist')
+                .setDescription('Sperrt einen User für Clan-Bewerbungen')
+                .addUserOption(option =>
+                    option
+                        .setName('user')
+                        .setDescription('Wer soll gesperrt werden?')
+                        .setRequired(true)
+                )
+                .addStringOption(option =>
+                    option
+                        .setName('grund')
+                        .setDescription('Grund für die Sperre (optional)')
+                        .setRequired(false)
+                )
+        )
+
+        .addSubcommand(subcommand =>
+            subcommand
+                .setName('unblacklist')
+                .setDescription('Hebt die Sperre für einen User auf')
+                .addUserOption(option =>
+                    option
+                        .setName('user')
+                        .setDescription('Wer soll entsperrt werden?')
+                        .setRequired(true)
+                )
+        )
+
 ].map(command => command.toJSON());
 
 const rest = new REST({ version: '10' })

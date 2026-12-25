@@ -60,7 +60,11 @@ const {
     setApplicationsEnabled,
     setApplicationsUntil,
     setPanelMessage,
-    clearPanelMessage
+    clearPanelMessage,
+    addToBlacklist,
+    removeFromBlacklist,
+    getBlacklistEntry,
+    getBlacklist
 } = require('./database');
 
 const client = new Client({
@@ -600,6 +604,40 @@ client.on(Events.InteractionCreate, async (interaction) => {
 
             setApplicationsUntil(duration);
             scheduleExpiry();
+
+        } else if (subcommand === 'blacklist') {
+            const user = interaction.options.getUser('user', true);
+            const grund = interaction.options.getString('grund') ?? null;
+
+            if (user.bot) {
+                return interaction.reply({
+                    flags: V2_EPHEMERAL,
+                    components: [infoContainer('### ❌ Fehler\nBots können nicht gesperrt werden.')]
+                });
+            }
+
+            addToBlacklist(user.id, grund);
+
+            return interaction.reply({
+                flags: V2_EPHEMERAL,
+                components: [infoContainer(
+                    '### ✅ User gesperrt\n\n' +
+                    `**User:** <@${user.id}>\n` +
+                    `**Grund:** ${grund ? `\`\`\`\n${grund}\n\`\`\`` : '*(kein Grund angegeben)*'}`
+                )]
+            });
+        } else if (subcommand === 'unblacklist') {
+            const user = interaction.options.getUser('user', true);
+            const removed = removeFromBlacklist(user.id);
+
+            return interaction.reply({
+                flags: V2_EPHEMERAL,
+                components: [infoContainer(
+                    removed
+                        ? `### ✅ Sperre aufgehoben\n<@${user.id}> kann sich wieder bewerben.`
+                        : `### ℹ️ Keine Sperre\n<@${user.id}> war nicht gesperrt.`
+                )]
+            });
         }
 
         const updated = await updateClanBewerbungsPanel();
@@ -627,6 +665,23 @@ client.on(Events.InteractionCreate, async (interaction) => {
     const clanRoleIds = Object.values(CLAN_MEMBER_ROLES).filter(Boolean);
     const hasClanRole = clanRoleIds.some(id => interaction.member.roles.cache.has(id));
 
+    const blacklistEntry = getBlacklistEntry(interaction.user.id);
+
+    if (blacklistEntry) {
+      const reason = blacklistEntry.reason
+        ? `\n\n**Grund:**\n\`\`\`\n${blacklistEntry.reason}\n\`\`\``
+        : '';
+
+      return interaction.reply({
+        flags: V2_EPHEMERAL,
+        components: [
+          infoContainer(
+            '### 🚫 Bewerbung gesperrt\nDu bist für Clan-Bewerbungen gesperrt und kannst dich nicht bewerben.' + reason
+          )
+        ]
+      });
+    }
+    
     if (hasClanRole) {
       return interaction.reply({
         flags: V2_EPHEMERAL,
@@ -678,7 +733,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
         const thread = await channel.threads.create({
           name: `Bewerbung - ${interaction.user.username}`.slice(0, 100),
           type: ChannelType.PrivateThread,
-          autoArchiveDuration: 10080,
+          autoArchiveDuration: 4320,
           invitable: false,
           reason: `Clan-Bewerbung von ${interaction.user.tag}`
         });
