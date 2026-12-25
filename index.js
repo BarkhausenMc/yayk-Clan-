@@ -119,6 +119,7 @@ const V2_EPHEMERAL = MessageFlags.IsComponentsV2 | MessageFlags.Ephemeral;
 // ==========================================
 
 const expiryTimers = new Map();
+const applicationThreads = new Map();
 
 function parseDuration(input) {
   const match = /^(\d+)\s*([mhdw])$/i.exec(input.trim());
@@ -442,6 +443,70 @@ function createClanBewerbungModal() {
     return clanbewerbungmodal;
 }
 
+function getLeaderRoleIds() {
+  return Object.values(CLAN_LEADER_ROLES).filter(Boolean);
+}
+
+function isClanLeader(member) {
+  return getLeaderRoleIds().some(id => member.roles.cache.has(id));
+}
+
+function getClanRoleId() {
+  const clan = String(getConfig().clan || '').trim().toLowerCase();
+  const key = clan === 'trade' ? 'trader' : clan;
+  return CLAN_MEMBER_ROLES[key] || null;
+}
+
+function deniedContainer(text = 'Diese Aktion dürfen nur Clan Leader ausführen.') {
+  return {
+    flags: V2_EPHEMERAL,
+    components: [infoContainer(`### ❌ Keine Berechtigung\n${text}`)]
+  };
+}
+
+function createRejectModal() {
+  return new ModalBuilder()
+    .setCustomId('clan_bewerbung_reject_modal')
+    .setTitle('Bewerbung ablehnen')
+    .addComponents(
+      new ActionRowBuilder().addComponents(
+        new TextInputBuilder()
+          .setCustomId('reason')
+          .setLabel('Grund der Ablehnung (optional)')
+          .setPlaceholder('z. B. zu wenig Aktivität, Passt nicht zum Clan ...')
+          .setStyle(TextInputStyle.Paragraph)
+          .setRequired(false)
+          .setMaxLength(500)
+      )
+    );
+}
+
+async function closeTicket(interaction) {
+  await interaction.reply({
+    flags: V2_EPHEMERAL,
+    components: [infoContainer('### 🔒 Ticket wird geschlossen\nDas Ticket wird in **5 Sekunden** geschlossen.')]
+  });
+
+  await interaction.channel.send({
+    flags: MessageFlags.IsComponentsV2,
+    components: [
+      new ContainerBuilder().addTextDisplayComponents(
+        new TextDisplayBuilder().setContent(
+          `### 🔒 Ticket wird geschlossen\nDieses Ticket wird in **5 Sekunden** geschlossen.\n-# Ausgeführt von <@${interaction.user.id}>`
+        )
+      )
+    ]
+  }).catch(() => {});
+
+  setTimeout(async () => {
+    try {
+      await interaction.channel.delete('Ticket geschlossen');
+    } catch (error) {
+      console.error('[TICKET] Konnte nicht geschlossen werden:', error.message);
+    }
+  }, 5000);
+}
+
 client.on(Events.InteractionCreate, async (interaction) => {
   try {
     if (interaction.commandName === 'verify') {
@@ -620,6 +685,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
         console.log('[BEWERBUNG] Thread erstellt:', thread.id);
 
         await thread.members.add(interaction.user.id);
+        applicationThreads.set(thread.id, interaction.user.id);
 
         const leaderRoleIds = Object.values(CLAN_LEADER_ROLES).filter(Boolean);
         const allMembers = await interaction.guild.members.fetch();
@@ -658,6 +724,26 @@ client.on(Events.InteractionCreate, async (interaction) => {
               `**Weitere Infos:**\n\`\`\`\n${answers.weitere}\n\`\`\``
             )
           )
+          .addSeparatorComponents(new SeparatorBuilder())
+          .addActionRowComponents(
+            new ActionRowBuilder().addComponents(
+              new ButtonBuilder()
+                .setCustomId('clan_bewerbung_accept')
+                .setLabel('Bewerbung annehmen')
+                .setEmoji('✅')
+                .setStyle(ButtonStyle.Success),
+              new ButtonBuilder()
+                .setCustomId('clan_bewerbung_reject')
+                .setLabel('Bewerbung ablehnen')
+                .setEmoji('❌')
+                .setStyle(ButtonStyle.Danger),
+              new ButtonBuilder()
+                .setCustomId('clan_bewerbung_close')
+                .setLabel('Ticket schließen')
+                .setEmoji('🔒')
+                .setStyle(ButtonStyle.Secondary)
+            )
+          );
 
         await thread.send({
           flags: MessageFlags.IsComponentsV2,
@@ -680,6 +766,130 @@ client.on(Events.InteractionCreate, async (interaction) => {
           )]
         }).catch(() => {});
       }
+    }
+
+    if (interaction.isButton() && interaction.customId === 'clan_bewerbung_accept') {
+      if (!isClanLeader(interaction.member)) return interaction.reply(deniedContainer());
+
+      const applicantId = applicationThreads.get(interaction.channelId);
+      const roleId = getClanRoleId();
+
+      if (!applicantId) {
+        return interaction.reply({
+          flags: V2_EPHEMERAL,
+          components: [infoContainer('### ❌ Fehler\nDer Bewerber konnte nicht ermittelt werden (Bot-Neustart seit Bewerbung?).')]
+        });
+      }
+
+      if (!roleId) {
+        return interaction.reply({
+          flags: V2_EPHEMERAL,
+          components: [infoContainer('### ❌ Fehler\nFür den aktuell eingestellten Clan ist keine Rolle hinterlegt.')]
+        });
+      }
+
+      try {
+        const member = await interaction.guild.members.fetch(applicantId);
+        await member.roles.add(roleId, 'Clan-Bewerbung angenommen');
+
+        await interaction.channel.send({
+          flags: MessageFlags.IsComponentsV2,
+          components: [
+            new ContainerBuilder().addTextDisplayComponents(
+              new TextDisplayBuilder().setContent(
+                `### ✅ Bewerbung angenommen\n<@${applicantId}> wurde von <@${interaction.user.id}> in den Clan **${getConfig().clan}** aufgenommen.`
+              )
+            )
+          ]
+        });
+
+        return interaction.reply({
+          flags: V2_EPHEMERAL,
+          components: [infoContainer(`### ✅ Aufgenommen\n<@${applicantId}> hat die Clan-Rolle erhalten.`)]
+        });
+      } catch (error) {
+        console.error('[BEWERBUNG] Rolle konnte nicht vergeben werden:', error.message);
+        return interaction.reply({
+          flags: V2_EPHEMERAL,
+          components: [infoContainer(`### ❌ Fehler\nRolle konnte nicht vergeben werden.\n\`${error.message}\``)]
+        });
+      }
+    }
+
+    if (interaction.isButton() && interaction.customId === 'clan_bewerbung_reject') {
+      if (!isClanLeader(interaction.member)) return interaction.reply(deniedContainer());
+
+      return interaction.showModal(createRejectModal());
+    }
+
+    if (interaction.isModalSubmit() && interaction.customId === 'clan_bewerbung_reject_modal') {
+      if (!isClanLeader(interaction.member)) return interaction.reply(deniedContainer());
+
+      const reason = (interaction.fields.getTextInputValue('reason') || '').trim();
+      const applicantId = applicationThreads.get(interaction.channelId);
+
+      await interaction.channel.send({
+        flags: MessageFlags.IsComponentsV2,
+        components: [
+          new ContainerBuilder().addTextDisplayComponents(
+            new TextDisplayBuilder().setContent(
+              `### ❌ Bewerbung abgelehnt\n` +
+              `${applicantId ? `<@${applicantId}>` : 'Der Bewerber'} wurde von <@${interaction.user.id}> abgelehnt.` +
+              `\n\n**Grund:**\n${reason ? `\`\`\`\n${reason}\n\`\`\`` : '*(kein Grund angegeben)*'}`
+            )
+          )
+        ]
+      });
+
+      return interaction.reply({
+        flags: V2_EPHEMERAL,
+        components: [infoContainer('### ✅ Ablehnung gesendet\nDie Ablehnung wurde im Ticket gepostet.')]
+      });
+    }
+
+    if (interaction.isButton() && interaction.customId === 'clan_bewerbung_close') {
+      if (isClanLeader(interaction.member)) {
+        return closeTicket(interaction);
+      }
+
+      const applicantId = applicationThreads.get(interaction.channelId);
+
+      if (!applicantId || applicantId !== interaction.user.id) {
+        return interaction.reply(deniedContainer('Nur Clan Leader oder der Bewerber dieses Tickets dürfen es schließen.'));
+      }
+
+      await interaction.reply({
+        flags: V2_EPHEMERAL,
+        components: [infoContainer('### 🔒 Schließung angefragt\nEin Clan Leader muss das Schließen noch bestätigen.')]
+      });
+
+      return interaction.channel.send({
+        flags: MessageFlags.IsComponentsV2,
+        components: [
+          new ContainerBuilder()
+            .addTextDisplayComponents(
+              new TextDisplayBuilder().setContent(
+                `### 🔒 Ticket schließen?\n<@${interaction.user.id}> möchte dieses Ticket schließen.\n-# Ein Clan Leader muss das bestätigen.`
+              )
+            )
+            .addSeparatorComponents(new SeparatorBuilder())
+            .addActionRowComponents(
+              new ActionRowBuilder().addComponents(
+                new ButtonBuilder()
+                  .setCustomId('clan_bewerbung_close_confirm')
+                  .setLabel('Schließen bestätigen')
+                  .setEmoji('🔒')
+                  .setStyle(ButtonStyle.Danger)
+              )
+            )
+        ]
+      });
+    }
+
+    if (interaction.isButton() && interaction.customId === 'clan_bewerbung_close_confirm') {
+      if (!isClanLeader(interaction.member)) return interaction.reply(deniedContainer());
+
+      return closeTicket(interaction);
     }
 
   } catch (error) {
