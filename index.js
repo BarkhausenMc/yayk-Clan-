@@ -402,10 +402,17 @@ function createClanBewerbungModal() {
         .setCustomId('clan_bewerbung_modal')
         .setTitle('yayk Clan Bewerbung');
 
-    const nameInput = new TextInputBuilder()
-        .setCustomId('ingame+twitchName')
-        .setLabel('Minecraft- und Twitch-Name')
-        .setPlaceholder('Format: PHOENIX318 | phoenix_318_')
+    const nameMcInput = new TextInputBuilder()
+        .setCustomId('ingameName')
+        .setLabel('Minecraft Name')
+        .setPlaceholder('z.b. HOENIX318 ')
+        .setStyle(TextInputStyle.Short)
+        .setRequired(true);
+
+      const nameTwInput = new TextInputBuilder()
+        .setCustomId('twitchName')
+        .setLabel('Twitch Name')
+        .setPlaceholder('z.b. phoenix-318_ ')
         .setStyle(TextInputStyle.Short)
         .setRequired(true);
 
@@ -426,7 +433,8 @@ function createClanBewerbungModal() {
         .setRequired(true);
 
     clanbewerbungmodal.addComponents(
-        new ActionRowBuilder().addComponents(nameInput),
+        new ActionRowBuilder().addComponents(nameMcInput),
+        new ActionRowBuilder().addComponents(nameTwInput),
         new ActionRowBuilder().addComponents(generelInfoInput),
         new ActionRowBuilder().addComponents(furtherInfoInput)
     );
@@ -574,7 +582,8 @@ client.on(Events.InteractionCreate, async (interaction) => {
 
       try {
         const answers = {
-          mc: interaction.fields.getTextInputValue('ingame+twitchName'),
+          mc: interaction.fields.getTextInputValue('ingameName'),
+          tw: interaction.fields.getTextInputValue('twitchName'),
           infos: interaction.fields.getTextInputValue('generelInfos'),
           weitere: interaction.fields.getTextInputValue('furtherInfos')
         };
@@ -643,7 +652,8 @@ client.on(Events.InteractionCreate, async (interaction) => {
           .addTextDisplayComponents(
             new TextDisplayBuilder().setContent(
               '## 📝 Angaben\n' +
-              `**Minecraft & Twitch:**\n\`\`\`\n${answers.mc}\n\`\`\`\n` +
+              `**Minecraft**\n\`\`\`\n${answers.mc}\n\`\`\`\n` +
+              `**Twitch**\n\`\`\`\n${answers.tw}\n\`\`\`\n` +
               `**Allgemeine Infos:**\n\`\`\`\n${answers.infos}\n\`\`\`\n` +
               `**Weitere Infos:**\n\`\`\`\n${answers.weitere}\n\`\`\``
             )
