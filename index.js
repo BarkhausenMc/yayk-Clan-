@@ -622,13 +622,14 @@ client.on(Events.InteractionCreate, async (interaction) => {
           await thread.members.add(member.id).catch(() => {});
         }
 
-        const mentions = leaderRoleIds.map(id => `<@&${id}>`).join(' ');
+        const mentions = leaderRoleIds.map(id => `||<@&${id}>||`).join(' ');
 
         const container = new ContainerBuilder()
           .addTextDisplayComponents(
             new TextDisplayBuilder().setContent(
-              '# <:yaykFingerbite:1475143459626160330> Neue Clan Bewerbung <:yaykFingerbite:1475143459626160330>\n' +
-              '### Eine neue Bewerbung wartet auf Prüfung! <:FeelsDankMan:1460859192100524189>'
+              '# <:JAAA:1490327906587771071> Neue Clan Bewerbung <:JAAA:1490327906587771071>\n' +
+              `### <:yaykCinema1:1544725512348504104><:yaykCinema2:1544725513371652188><:yaykCinema3:1544725515141648384> Eine neue Clan-bewerbung von: ?<@${interaction.user.id}>\n` +
+              (mentions ? `-# An die Clan Leader\n${mentions}` : '-# An die Clan Leader')
             )
           )
           .addSeparatorComponents(new SeparatorBuilder())
@@ -648,12 +649,6 @@ client.on(Events.InteractionCreate, async (interaction) => {
               `**Weitere Infos:**\n\`\`\`\n${answers.weitere}\n\`\`\``
             )
           )
-          .addSeparatorComponents(new SeparatorBuilder())
-          .addTextDisplayComponents(
-            new TextDisplayBuilder().setContent(
-              mentions ? `### 🔔 Zur Prüfung\n${mentions}` : '### 🔔 Zur Prüfung'
-            )
-          );
 
         await thread.send({
           flags: MessageFlags.IsComponentsV2,
