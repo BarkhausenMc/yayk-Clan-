@@ -642,7 +642,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
           .addSeparatorComponents(new SeparatorBuilder())
           .addTextDisplayComponents(
             new TextDisplayBuilder().setContent(
-              '## 📝 Antworten\n' +
+              '## 📝 Angaben\n' +
               `**Minecraft & Twitch:**\n\`\`\`\n${answers.mc}\n\`\`\`\n` +
               `**Allgemeine Infos:**\n\`\`\`\n${answers.infos}\n\`\`\`\n` +
               `**Weitere Infos:**\n\`\`\`\n${answers.weitere}\n\`\`\``
