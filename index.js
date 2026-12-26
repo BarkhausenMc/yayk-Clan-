@@ -1355,7 +1355,7 @@ const mcBot = mineflayer.createBot({
   port: 25565,
   username: 'JSK1905',
   auth: 'microsoft',
-  version: '1.21.4'
+  version: '1.21.11'
 });
 
 mcBot._client.on('add_resource_pack', (data) => {
