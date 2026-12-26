@@ -1,17 +1,17 @@
 const originalLog = console.log;
 
-console.log = function (...args) {
-    if (
-        typeof args[0] === 'string' &&
-        args[0].startsWith('Chunk size is ') &&
-        args[0].includes(' but only ') &&
-        args[0].includes(' was read ; partial packet')
-    ) {
-        return;
-    }
+// console.log = function (...args) {
+//     if (
+//         typeof args[0] === 'string' &&
+//         args[0].startsWith('Chunk size is ') &&
+//         args[0].includes(' but only ') &&
+//         args[0].includes(' was read ; partial packet')
+//     ) {
+//         return;
+//     }
 
-    originalLog.apply(console, args);
-};
+//     originalLog.apply(console, args);
+// };
 
 require('dotenv').config();
 
@@ -218,7 +218,8 @@ async function handleVerify(interaction) {
     return;
   }
 
-  if (!mcBot || !mcBot.entity) {
+    if (!mcBot || !mcBot.entity) {
+    console.log('[VERIFY] mcBot exists:', !!mcBot, '| entity:', !!mcBot?.entity, '| username:', mcBot?.username);
     await interaction.reply({
       flags: V2_EPHEMERAL,
       components: [infoContainer(
@@ -1379,6 +1380,10 @@ mcBot.on('login', () => {
 mcBot.on('spawn', () => {
   console.log('[MC] gespawnt');
 });
+
+mcBot.on('end', (reason) => console.log('[MC] Verbindung beendet:', reason));
+mcBot.on('kicked', (reason) => console.log('[MC] gekicked:', JSON.stringify(reason)));
+mcBot.on('error', (err) => console.error('[MC] Fehler:', err));
 
 mcBot.on('messagestr', async (message) => {
   console.log('[MC MSG]', message);
