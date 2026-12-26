@@ -614,6 +614,75 @@ client.on(Events.InteractionCreate, async (interaction) => {
         });
     }
 
+    if (interaction.commandName === 'list-verifyed-clan-member') {
+      if (!AUTHORIZED_USER_IDS.includes(interaction.user.id)) {
+        return interaction.reply({
+          flags: V2_EPHEMERAL,
+          components: [infoContainer('### ❌ Keine Berechtigung\nDu bist nicht berechtigt, diesen Befehl auszuführen.')]
+        });
+      }
+
+      await interaction.deferReply({ flags: V2_EPHEMERAL });
+
+      const allMembers = await interaction.guild.members.fetch();
+      const lines = [];
+
+      for (const [key, roleId] of Object.entries(CLAN_MEMBER_ROLES)) {
+        if (!roleId) continue;
+
+        const members = allMembers.filter(member => member.roles.cache.has(roleId));
+        if (!members.size) continue;
+
+        const label = key === 'trader' ? 'TRADE' : key;
+        lines.push(`### ${label} (${members.size})`);
+
+        for (const member of members.values()) {
+          const verification = getVerificationByDiscordStmt.get(member.id);
+          lines.push(
+            verification
+              ? `✅ <@${member.id}> – \`${verification.mc_name}\``
+              : `❌ <@${member.id}> – nicht verifiziert`
+          );
+        }
+
+        lines.push('');
+      }
+
+      if (!lines.length) {
+        return interaction.editReply({
+          flags: V2_EPHEMERAL,
+          components: [infoContainer('### ℹ️ Keine Clan-Mitglieder\nEs hat aktuell niemand eine Clan-Rolle.')]
+        });
+      }
+
+      const chunks = [];
+      let current = '';
+
+      for (const line of lines) {
+        if ((current + '\n' + line).length > 3500) {
+          chunks.push(current);
+          current = line;
+        } else {
+          current = current ? `${current}\n${line}` : line;
+        }
+      }
+      if (current) chunks.push(current);
+
+      await interaction.editReply({
+        flags: V2_EPHEMERAL,
+        components: [infoContainer(chunks[0])]
+      });
+
+      for (let i = 1; i < chunks.length; i++) {
+        await interaction.followUp({
+          flags: V2_EPHEMERAL,
+          components: [infoContainer(chunks[i])]
+        });
+      }
+
+      return;
+    }    
+
     if (interaction.commandName === 'clan-config') {
 
         if (!AUTHORIZED_USER_IDS.includes(interaction.user.id)) {
@@ -835,8 +904,8 @@ client.on(Events.InteractionCreate, async (interaction) => {
           .addTextDisplayComponents(
             new TextDisplayBuilder().setContent(
               '## 📝 Angaben\n' +
-              `**Minecraft**\n\`\`\`\n${answers.mc}\n\`\`\`\n` +
-              `**Twitch**\n\`\`\`\n${answers.tw}\n\`\`\`\n` +
+              `**Minecraft Name**\n\`\`\`\n${answers.mc}\n\`\`\`\n` +
+              `**Twitch Name**\n\`\`\`\n${answers.tw}\n\`\`\`\n` +
               `**Allgemeine Infos:**\n\`\`\`\n${answers.infos}\n\`\`\`\n` +
               `**Weitere Infos:**\n\`\`\`\n${answers.weitere}\n\`\`\``
             )
@@ -1180,6 +1249,8 @@ client.on(Events.InteractionCreate, async (interaction) => {
         }
 
         const mentions = leaderRoleIds.map(id => `<@&${id}>`).join(' ');
+        const verification = getVerificationByDiscordStmt.get(interaction.user.id);
+        const mcName = verification ? verification.mc_name : 'Nicht verifiziert';
 
         const container = new ContainerBuilder()
           .addTextDisplayComponents(
@@ -1193,6 +1264,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
             new TextDisplayBuilder().setContent(
               '## ℹ️ Bewerber-Informationen\n' +
               `**Discord:** <@${interaction.user.id}>\n` +
+              `**Minecraft:** \`${mcName}\`\n` +
               `**Gestellt am:** <t:${Math.floor(Date.now() / 1000)}:f>`
             )
           )

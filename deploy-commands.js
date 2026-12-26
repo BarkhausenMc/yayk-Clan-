@@ -116,7 +116,11 @@ const commands = [
                         .setDescription('Wer soll entsperrt werden?')
                         .setRequired(true)
                 )
-        )
+        ),
+
+    new SlashCommandBuilder()
+        .setName('list-verifyed-clan-member')
+        .setDescription('Listet alle Clan-Mitglieder und deren Verify-Status'),
 
 ].map(command => command.toJSON());
 
