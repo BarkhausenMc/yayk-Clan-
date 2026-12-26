@@ -325,7 +325,7 @@ function createClanBewerbungsContainer() {
 
         .addTextDisplayComponents(
             new TextDisplayBuilder().setContent(
-                `## :information_source: Clan-Bewerbung-Informationen\n` +
+                `## ℹ️ Clan-Bewerbung-Informationen\n` +
                 `**Clan:** \`${config.clan}\`\n` +
                 `**Beitrittspreis:** \`${config.preis}\`` +
                 `${until}`
@@ -342,7 +342,7 @@ function createClanBewerbungsContainer() {
                 '1. Klicke auf den `📝 Jetzt bewerben` Button.\n' +
                 '2. Beantworte die Fragen im Bewerbungsformular.\n' +
                 '3. Dein persönliches Ticket wird automatisch erstellt.\n' +
-                '4. Alles weitere erfährst du im Ticket von unsrern Clan leadern.' 
+                '4. Alles weitere erfährst du im Ticket von unseren Clan leadern.' 
             )
         )
 
@@ -509,12 +509,18 @@ async function closeTicket(interaction) {
     ]
   }).catch(() => {});
 
+  const channelId = interaction.channelId;
+
   setTimeout(async () => {
     try {
       await interaction.channel.delete('Ticket geschlossen');
     } catch (error) {
       console.error('[TICKET] Konnte nicht geschlossen werden:', error.message);
     }
+
+    applicationThreads.delete(channelId);
+    ticketMessages.delete(channelId);
+    promotionThreads.delete(channelId);
   }, 5000);
 }
 
@@ -571,6 +577,34 @@ function createPromotionModal(member) {
             .setMaxLength(500)
         )
     );
+}
+
+async function disableTicketButtons(channel, customIds) {
+  const messageId = ticketMessages.get(channel.id);
+  if (!messageId) return;
+
+  try {
+    const message = await channel.messages.fetch(messageId);
+
+    const raw = message.components.map(component =>
+      typeof component.toJSON === 'function' ? component.toJSON() : component
+    );
+
+    const disable = (node) => {
+      if (!node || typeof node !== 'object') return;
+      if (Array.isArray(node.components)) node.components.forEach(disable);
+      if (node.type === 2 && customIds.includes(node.custom_id)) node.disabled = true;
+    };
+
+    raw.forEach(disable);
+
+    await message.edit({
+      flags: MessageFlags.IsComponentsV2,
+      components: raw
+    });
+  } catch (error) {
+    console.error('[TICKET] Buttons konnten nicht aktualisiert werden:', error.message);
+  }
 }
 
 client.on(Events.InteractionCreate, async (interaction) => {
@@ -863,7 +897,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
         const thread = await channel.threads.create({
           name: `Bewerbung - ${interaction.user.username}`.slice(0, 100),
           type: ChannelType.PrivateThread,
-          autoArchiveDuration: 4320,
+          autoArchiveDuration: 10080,
           invitable: false,
           reason: `Clan-Bewerbung von ${interaction.user.tag}`
         });
@@ -959,23 +993,6 @@ client.on(Events.InteractionCreate, async (interaction) => {
     if (interaction.isButton() && interaction.customId === 'clan_bewerbung_accept') {
       if (!isClanLeader(interaction.member)) return interaction.reply(deniedContainer());
 
-      const applicantId = applicationThreads.get(interaction.channelId);
-      const roleId = getClanRoleId();
-
-      if (!applicantId) {
-        return interaction.reply({
-          flags: V2_EPHEMERAL,
-          components: [infoContainer('### ❌ Fehler\nDer Bewerber konnte nicht ermittelt werden (Bot-Neustart seit Bewerbung?).')]
-        });
-      }
-
-      if (!roleId) {
-        return interaction.reply({
-          flags: V2_EPHEMERAL,
-          components: [infoContainer('### ❌ Fehler\nFür den aktuell eingestellten Clan ist keine Rolle hinterlegt.')]
-        });
-      }
-
       const promotion = promotionThreads.get(interaction.channelId);
 
       if (promotion) {
@@ -997,6 +1014,8 @@ client.on(Events.InteractionCreate, async (interaction) => {
 
           await member.roles.add(newRoleId, 'Clan-Wechsel');
 
+          await disableTicketButtons(interaction.channel, ['clan_bewerbung_accept', 'clan_bewerbung_reject']);
+
           await interaction.channel.send({
             flags: MessageFlags.IsComponentsV2,
             components: [
@@ -1007,8 +1026,6 @@ client.on(Events.InteractionCreate, async (interaction) => {
               )
             ]
           });
-
-          await disableTicketButtons(interaction.channel, ['clan_bewerbung_accept', 'clan_bewerbung_reject']);
 
           return interaction.reply({
             flags: V2_EPHEMERAL,
@@ -1021,6 +1038,23 @@ client.on(Events.InteractionCreate, async (interaction) => {
             components: [infoContainer(`### ❌ Fehler\nRollen konnten nicht geändert werden.\n\`${error.message}\``)]
           });
         }
+      }
+
+      const applicantId = applicationThreads.get(interaction.channelId);
+      const roleId = getClanRoleId();
+
+      if (!applicantId) {
+        return interaction.reply({
+          flags: V2_EPHEMERAL,
+          components: [infoContainer('### ❌ Fehler\nDer Bewerber konnte nicht ermittelt werden (Bot-Neustart seit Bewerbung?).')]
+        });
+      }
+
+      if (!roleId) {
+        return interaction.reply({
+          flags: V2_EPHEMERAL,
+          components: [infoContainer('### ❌ Fehler\nFür den aktuell eingestellten Clan ist keine Rolle hinterlegt.')]
+        });
       }
 
       try {
@@ -1075,9 +1109,10 @@ client.on(Events.InteractionCreate, async (interaction) => {
         components: [
           new ContainerBuilder().addTextDisplayComponents(
             new TextDisplayBuilder().setContent(
-              `### ❌ Bewerbung abgelehnt\n` +
-              `${applicantId ? `<@${applicantId}>` : 'Der Bewerber'} wurde von <@${interaction.user.id}> abgelehnt.` +
-              `\n\n**Grund:**\n${reason ? `\`\`\`\n${reason}\n\`\`\`` : '*(kein Grund angegeben)*'}`
+              `### ${headline}\n` +
+              `Ausgeführt von <@${interaction.user.id}>.\n` +
+              `${subject}\n\n` +
+              `**Grund:**\n${reason ? `\`\`\`\n${reason}\n\`\`\`` : '*(kein Grund angegeben)*'}`
             )
           )
         ]
@@ -1135,34 +1170,6 @@ client.on(Events.InteractionCreate, async (interaction) => {
 
       return closeTicket(interaction);
     }
-
-    async function disableTicketButtons(channel, customIds) {
-  const messageId = ticketMessages.get(channel.id);
-  if (!messageId) return;
-
-  try {
-    const message = await channel.messages.fetch(messageId);
-
-    const raw = message.components.map(component =>
-      typeof component.toJSON === 'function' ? component.toJSON() : component
-    );
-
-    const disable = (node) => {
-      if (!node || typeof node !== 'object') return;
-      if (Array.isArray(node.components)) node.components.forEach(disable);
-      if (node.type === 2 && customIds.includes(node.custom_id)) node.disabled = true;
-    };
-
-    raw.forEach(disable);
-
-    await message.edit({
-      flags: MessageFlags.IsComponentsV2,
-      components: raw
-    });
-  } catch (error) {
-    console.error('[TICKET] Buttons konnten nicht aktualisiert werden:', error.message);
-  }
-}
 
     if (interaction.isButton() && interaction.customId === 'clan_promotion_start') {
       const currentClan = getCurrentClanFromMember(interaction.member);
