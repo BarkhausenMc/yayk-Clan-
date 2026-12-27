@@ -35,7 +35,7 @@ const commands = [
         .setDescription('Erstellt das Verify-Panel'),
 
     new SlashCommandBuilder()
-        .setName('setup-new-clan-system-announce-panel')
+        .setName('setup-clan-system-panel')
         .setDescription('Erstellt das Erklärungs-Panel für Clan Leader'),
 
     new SlashCommandBuilder()

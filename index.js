@@ -783,7 +783,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
         });
     }
 
-    if (interaction.commandName === 'setup-new-clan-system-announce-panel') {
+    if (interaction.commandName === 'setup-clan-system-panel') {
 
         if (!AUTHORIZED_USER_IDS.includes(interaction.user.id)) {
             return interaction.reply({
