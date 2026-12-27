@@ -54,6 +54,15 @@ CREATE TABLE IF NOT EXISTS clan_blacklist (
 );
 `);
 
+db.exec(`
+CREATE TABLE IF NOT EXISTS verify_list_panel (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    channel_id TEXT,
+    message_id TEXT
+);
+INSERT OR IGNORE INTO verify_list_panel (id) VALUES (1);
+`);
+
 const clanColumns = db.prepare(`PRAGMA table_info(clan_config)`).all().map(c => c.name);
 
 if (!clanColumns.includes('applications_until')) {
@@ -79,6 +88,17 @@ if (clanColumns.includes('bewerbungsphase')) {
 
         if (!Number.isNaN(ts)) setUntil.run(ts, row.id);
     }
+}
+
+const getVerifyListPanelStmt = db.prepare(`SELECT channel_id, message_id FROM verify_list_panel WHERE id = 1`);
+const setVerifyListPanelStmt = db.prepare(`UPDATE verify_list_panel SET channel_id = ?, message_id = ? WHERE id = 1`);
+
+function getVerifyListPanel() {
+    return getVerifyListPanelStmt.get();
+}
+
+function setVerifyListPanel(channelId, messageId) {
+    setVerifyListPanelStmt.run(channelId, messageId);
 }
 
 // ==========================================
@@ -275,5 +295,7 @@ module.exports = {
     addToBlacklist,
     removeFromBlacklist,
     getBlacklistEntry,
-    getBlacklist
+    getBlacklist,
+    getVerifyListPanel,
+    setVerifyListPanel
 };
