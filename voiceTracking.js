@@ -322,5 +322,6 @@ module.exports = {
   getVoiceMinimum,
   setVoiceMinimum,
   getVoiceSeconds,
+  getWeekStart,
   formatDuration
 };

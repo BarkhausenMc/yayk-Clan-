@@ -882,6 +882,87 @@ client.on(Events.InteractionCreate, async (interaction) => {
       return;
     }    
 
+    if (interaction.commandName === 'list-voice-stats-clan-member') {
+      if (!AUTHORIZED_USER_IDS.includes(interaction.user.id) && !isClanLeader(interaction.member)) {
+        return interaction.reply({
+          flags: V2_EPHEMERAL,
+          components: [infoContainer('### ❌ Keine Berechtigung\nNur Clan Leader oder Admins dürfen diesen Befehl ausführen.')]
+        });
+      }
+
+      await interaction.deferReply({ flags: V2_EPHEMERAL });
+
+      const allMembers = await interaction.guild.members.fetch();
+      const weekStart = voiceTracking.getWeekStart();
+      const minimum = voiceTracking.getVoiceMinimum();
+      const lines = [];
+
+      for (const [key, roleId] of Object.entries(CLAN_MEMBER_ROLES)) {
+        if (!roleId) continue;
+
+        const members = allMembers.filter(member => member.roles.cache.has(roleId));
+        if (!members.size) continue;
+
+        const label = key === 'trader' ? 'TRADE' : key;
+        lines.push(`### ${label} (${members.size})`);
+
+        const entries = [...members.values()]
+          .map(member => ({
+            member,
+            seconds: voiceTracking.getVoiceSeconds(member.id, weekStart)
+          }))
+          .sort((a, b) => b.seconds - a.seconds);
+
+        for (const { member, seconds } of entries) {
+          const below = minimum > 0 && seconds < minimum * 3600;
+          lines.push(
+            `${below ? '⚠️' : '✅'} <@${member.id}> – ${voiceTracking.formatDuration(seconds)}`
+          );
+        }
+
+        lines.push('');
+      }
+
+      if (!lines.length) {
+        return interaction.editReply({
+          flags: V2_EPHEMERAL,
+          components: [infoContainer('### ℹ️ Keine Clan-Mitglieder\nEs hat aktuell niemand eine Clan-Rolle.')]
+        });
+      }
+
+      const header = `## 🔊 Voice-Stunden diese Woche\n` +
+        `-# Wochenstart: <t:${Math.floor(weekStart / 1000)}:f>` +
+        (minimum > 0 ? ` – Minimum: **${minimum} Std**` : ' – kein Minimum gesetzt') +
+        `\n\n`;
+
+      const chunks = [];
+      let current = header;
+
+      for (const line of lines) {
+        if ((current + '\n' + line).length > 3500) {
+          chunks.push(current);
+          current = line;
+        } else {
+          current = `${current}${current ? '\n' : ''}${line}`;
+        }
+      }
+      if (current) chunks.push(current);
+
+      await interaction.editReply({
+        flags: V2_EPHEMERAL,
+        components: [infoContainer(chunks[0])]
+      });
+
+      for (let i = 1; i < chunks.length; i++) {
+        await interaction.followUp({
+          flags: V2_EPHEMERAL,
+          components: [infoContainer(chunks[i])]
+        });
+      }
+
+      return;
+    }
+
     if (interaction.commandName === 'clan-config') {
         const group = interaction.options.getSubcommandGroup(false);
         const subcommand = interaction.options.getSubcommand();

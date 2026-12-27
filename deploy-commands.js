@@ -43,6 +43,10 @@ const commands = [
         .setDescription('Listet alle Clan-Mitglieder und deren Verify-Status'),
 
     new SlashCommandBuilder()
+        .setName('list-voice-stats-clan-member')
+        .setDescription('Zeigt die Voice-Stunden dieser Woche für alle Clan-Mitglieder'),
+
+    new SlashCommandBuilder()
         .setName('clan-config')
         .setDescription('Ändert die Clan-Bewerbungseinstellungen')
 
