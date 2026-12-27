@@ -65,8 +65,7 @@ const {
     removeFromBlacklist,
     getBlacklistEntry,
     getBlacklist,
-    getVerifyListPanel,
-    setVerifyListPanel
+
 } = require('./database');
 
 const voiceTracking = require('./voiceTracking');
@@ -382,6 +381,11 @@ function createClanBewerbungsContainer() {
                     .setCustomId('verify_start')
                     .setLabel('Verify')
                     .setEmoji('🔗')
+                    .setStyle(ButtonStyle.Secondary),
+                new ButtonBuilder()
+                    .setCustomId('clan_member_list_button')
+                    .setLabel('Clan-Mitglieder')
+                    .setEmoji('📋')
                     .setStyle(ButtonStyle.Secondary)
             )
         );
@@ -509,8 +513,7 @@ function createClanSystemAnnounceContainer() {
             new TextDisplayBuilder().setContent(
                 '## 🔗 Verify\n' +
                 '- Über das **Verify-Panel** können sich Spieler mit ihrem Minecraft-Account verknüpfen.\n' +
-                '- `/clan-config voice minimum` regelt die Voice-Stunden.\n' +
-                '- `/list-verifyed-clan-member` zeigt alle Clan-Mitglieder und deren Verify-Status.'
+                '- `/clan-config voice minimum` regelt die Voice-Stunden.' 
             )
         )
         .addSeparatorComponents(new SeparatorBuilder())
@@ -682,64 +685,6 @@ function getNextHigherClan(clan) {
   return CLAN_HIERARCHY[index + 1];
 }
 
-async function updateVerifyListPanel() {
-  const panel = getVerifyListPanel();
-  if (!panel || !panel.channel_id || !panel.message_id) return false;
-
-  try {
-    const channel = await client.channels.fetch(panel.channel_id);
-    if (!channel || !channel.isTextBased()) return false;
-
-    const message = await channel.messages.fetch(panel.message_id);
-    const allMembers = await channel.guild.members.fetch();
-    const lines = [];
-
-    for (const [key, roleId] of Object.entries(CLAN_MEMBER_ROLES)) {
-      if (!roleId) continue;
-
-      const members = allMembers.filter(m => m.roles.cache.has(roleId));
-      if (!members.size) continue;
-
-      const label = key === 'trader' ? 'TRADE' : key;
-      lines.push(`### ${label} (${members.size})`);
-
-      for (const m of members.values()) {
-        const v = getVerificationByDiscordStmt.get(m.id);
-        lines.push(v ? `- ${m.displayName} (\`${v.mc_name}\`)` : `- ${m.displayName} – nicht verifiziert`);
-      }
-
-      lines.push('');
-    }
-
-    let content = lines.length ? lines.join('\n') : 'Es hat aktuell niemand eine Clan-Rolle.';
-
-    if (content.length > 3800) {
-      content = content.slice(0, 3800) + '\n-# Liste gekürzt (zu viele Mitglieder)';
-    }
-
-    await message.edit({
-      flags: MessageFlags.IsComponentsV2,
-      components: [infoContainer(`## 📋 Clan-Mitglieder\n${content}`)]
-    });
-
-    return true;
-  } catch (error) {
-    console.error('[VERIFY LIST] Aktualisierung fehlgeschlagen:', error.message);
-    return false;
-  }
-}
-
-client.on(Events.GuildMemberUpdate, (oldMember, newMember) => {
-  const roleIds = Object.values(CLAN_MEMBER_ROLES).filter(Boolean);
-  const had = roleIds.some(id => oldMember.roles.cache.has(id));
-  const has = roleIds.some(id => newMember.roles.cache.has(id));
-  if (had !== has) updateVerifyListPanel().catch(() => {});
-});
-
-client.on(Events.GuildMemberRemove, (member) => {
-  const roleIds = Object.values(CLAN_MEMBER_ROLES).filter(Boolean);
-  if (roleIds.some(id => member.roles.cache?.has(id))) updateVerifyListPanel().catch(() => {});
-});
 
 async function disableTicketButtons(channel, customIds) {
   const messageId = ticketMessages.get(channel.id);
@@ -866,28 +811,6 @@ client.on(Events.InteractionCreate, async (interaction) => {
                 )
             ]
         });
-    }
-
-    if (interaction.commandName === 'list-verifyed-clan-member') {
-      if (!AUTHORIZED_USER_IDS.includes(interaction.user.id)) {
-        return interaction.reply({
-          flags: V2_EPHEMERAL,
-          components: [infoContainer('### ❌ Keine Berechtigung\nNur Clan Leader oder Admins dürfen diesen Befehl ausführen.')]
-        });
-      }
-
-      const message = await interaction.channel.send({
-        flags: MessageFlags.IsComponentsV2,
-        components: [infoContainer('## 📋 Clan-Mitglieder\nListe wird erstellt...')]
-      });
-
-      setVerifyListPanel(interaction.channelId, message.id);
-      await updateVerifyListPanel();
-
-      return interaction.reply({
-        flags: V2_EPHEMERAL,
-        components: [infoContainer('### ✅ Mitglieder-Liste erstellt\nDiese Liste bleibt hier stehen und aktualisiert sich automatisch.\n-# Ein erneuter Command woanders erstellt eine neue Liste.')]
-      });
     }
 
     if (interaction.commandName === 'list-voice-stats-clan-member') {
@@ -1616,6 +1539,86 @@ client.on(Events.InteractionCreate, async (interaction) => {
           )]
         }).catch(() => {});
       }
+    }
+
+    if (interaction.isButton() && interaction.customId === 'clan_member_list_button') {
+      const options = Object.entries(CLAN_MEMBER_ROLES)
+        .filter(([, roleId]) => Boolean(roleId))
+        .map(([key]) =>
+          new StringSelectMenuOptionBuilder()
+            .setLabel(key === 'trader' ? 'TRADE' : key)
+            .setValue(key)
+        );
+
+      if (!options.length) {
+        return interaction.reply({
+          flags: V2_EPHEMERAL,
+          components: [infoContainer('### ❌ Fehler\nEs sind keine Clan-Rollen konfiguriert.')]
+        });
+      }
+
+      return interaction.reply({
+        flags: V2_EPHEMERAL,
+        components: [
+          new ContainerBuilder()
+            .addTextDisplayComponents(
+              new TextDisplayBuilder().setContent(
+                '### 📋 Clan-Mitglieder anzeigen\nWelchen Clan möchtest du sehen?'
+              )
+            )
+            .addActionRowComponents(
+              new ActionRowBuilder().addComponents(
+                new StringSelectMenuBuilder()
+                  .setCustomId('clan_member_list_select')
+                  .setPlaceholder('Clan wählen')
+                  .addOptions(options)
+              )
+            )
+        ]
+      });
+    }
+
+    if (interaction.isStringSelectMenu() && interaction.customId === 'clan_member_list_select') {
+      await interaction.deferUpdate();
+
+      const clanKey = interaction.values[0];
+      const roleId = CLAN_MEMBER_ROLES[clanKey];
+      const leaderRoleId = getLeaderRoleIdForClan(clanKey);
+
+      if (!roleId) {
+        await interaction.followUp({
+          flags: V2_EPHEMERAL,
+          components: [infoContainer('### ❌ Fehler\nFür diesen Clan ist keine Rolle konfiguriert.')]
+        });
+        return;
+      }
+
+      const allMembers = await interaction.guild.members.fetch();
+      const members = [...allMembers.filter(m => m.roles.cache.has(roleId)).values()]
+        .sort((a, b) => a.displayName.localeCompare(b.displayName));
+
+      const lines = [];
+
+      for (const m of members) {
+        const v = getVerificationByDiscordStmt.get(m.id);
+        const isLeader = leaderRoleId && m.roles.cache.has(leaderRoleId);
+        lines.push(
+          `${isLeader ? '👑' : '•'} ${m.displayName}${v ? ` – ✅ \`${v.mc_name}\`` : ' – ❌ nicht verifiziert'}`
+        );
+      }
+
+      const label = clanKey === 'trader' ? 'TRADE' : clanKey;
+
+      await interaction.followUp({
+        flags: V2_EPHEMERAL,
+        components: [infoContainer(
+          `## 📋 Mitglieder – ${label} (${members.size})\n` +
+          (members.size ? lines.join('\n') : 'In diesem Clan ist aktuell niemand.') +
+          '\n-# 👑 = Clan Leader · ✅ = verifiziert (MC-Name)'
+        )]
+      });
+
+      return;
     }
 
   } catch (error) {

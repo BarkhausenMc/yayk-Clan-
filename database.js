@@ -90,17 +90,6 @@ if (clanColumns.includes('bewerbungsphase')) {
     }
 }
 
-const getVerifyListPanelStmt = db.prepare(`SELECT channel_id, message_id FROM verify_list_panel WHERE id = 1`);
-const setVerifyListPanelStmt = db.prepare(`UPDATE verify_list_panel SET channel_id = ?, message_id = ? WHERE id = 1`);
-
-function getVerifyListPanel() {
-    return getVerifyListPanelStmt.get();
-}
-
-function setVerifyListPanel(channelId, messageId) {
-    setVerifyListPanelStmt.run(channelId, messageId);
-}
-
 // ==========================================
 // VERIFICATION STATEMENTS
 // ==========================================
@@ -295,7 +284,5 @@ module.exports = {
     addToBlacklist,
     removeFromBlacklist,
     getBlacklistEntry,
-    getBlacklist,
-    getVerifyListPanel,
-    setVerifyListPanel
+    getBlacklist
 };

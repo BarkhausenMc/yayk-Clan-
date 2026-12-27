@@ -37,11 +37,7 @@ const commands = [
     new SlashCommandBuilder()
         .setName('setup-clan-system-panel')
         .setDescription('Erstellt das Erklärungs-Panel für Clan Leader'),
-
-    new SlashCommandBuilder()
-        .setName('list-verifyed-clan-member')
-        .setDescription('Listet alle Clan-Mitglieder und deren Verify-Status'),
-
+        
     new SlashCommandBuilder()
         .setName('list-voice-stats-clan-member')
         .setDescription('Zeigt die Voice-Stunden dieser Woche für alle Clan-Mitglieder'),
