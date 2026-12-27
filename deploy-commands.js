@@ -116,6 +116,25 @@ const commands = [
                         .setDescription('Wer soll entsperrt werden?')
                         .setRequired(true)
                 )
+        )
+
+        .addSubcommand(subcommand =>
+            subcommand
+                .setName('voice')
+                .setDescription('Voice-Aktivität konfigurieren')
+                .addSubcommand(inner =>
+                    inner
+                        .setName('minimum')
+                        .setDescription('Mindest-Stunden pro Woche im Clan-Voice-Channel')
+                        .addNumberOption(option =>
+                            option
+                                .setName('stunden')
+                                .setDescription('Mindestanzahl Stunden pro Woche')
+                                .setRequired(true)
+                                .setMinValue(0)
+                                .setMaxValue(168)
+                        )
+                )
         ),
 
     new SlashCommandBuilder()

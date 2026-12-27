@@ -67,6 +67,8 @@ const {
     getBlacklist
 } = require('./database');
 
+const voiceTracking = require('./voiceTracking');
+
 const client = new Client({
   intents: [
     GatewayIntentBits.Guilds,
@@ -76,6 +78,8 @@ const client = new Client({
     GatewayIntentBits.MessageContent
   ]
 });
+
+voiceTracking.init(client);
 
 const CLANS = ['yayk main', 'yayk0', 'yayk1', 'yayk2', 'yayk3', 'yayk4', 'yayk5', 'TRADE'];
 
@@ -801,6 +805,18 @@ client.on(Events.InteractionCreate, async (interaction) => {
                     removed
                         ? `### ✅ Sperre aufgehoben\n<@${user.id}> kann sich wieder bewerben.`
                         : `### ℹ️ Keine Sperre\n<@${user.id}> war nicht gesperrt.`
+                )]
+            });
+                } else if (subcommand === 'voice') {
+            const inner = interaction.options.getSubcommand();
+            const stunden = interaction.options.getNumber('stunden', true);
+
+            voiceTracking.setVoiceMinimum(stunden);
+
+            return interaction.reply({
+                flags: V2_EPHEMERAL,
+                components: [infoContainer(
+                    `### ✅ Voice-Minimum gesetzt\nAb sofort müssen Clan-Mitglieder **${stunden} Std pro Woche** im Clan-Voice-Channel sein.`
                 )]
             });
         }
