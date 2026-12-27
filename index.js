@@ -1618,7 +1618,7 @@ mcBot.on('messagestr', async (message) => {
 
       console.log('[VERIFY] Member gefunden:', member.user.username, '| höchste Rolle:', member.roles.highest.name, '| Bot-Rolle:', guild.members.me?.roles.highest.name, '| Owner:', member.id === guild.ownerId);
 
-      let nickname = `${member.user.username} (${mcName})`;
+      let nickname = `${member.displayName} (${mcName})`;
       if (nickname.length > 32) nickname = nickname.slice(0, 32);
 
       try {
