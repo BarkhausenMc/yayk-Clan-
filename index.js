@@ -305,7 +305,7 @@ function createClanBewerbungsContainer() {
     const open = isPhaseOpen(config);
 
     const until = config.applications_until
-        ? `\n**Bewerbungsphase schließt in:** <t:${Math.floor(config.applications_until / 1000)}:f> (<t:${Math.floor(config.applications_until / 1000)}:R>)`
+        ? `\n**Bewerbungsphase schließt am:** <t:${Math.floor(config.applications_until / 1000)}:f> (<t:${Math.floor(config.applications_until / 1000)}:R>)`
         : '';
 
     return new ContainerBuilder()
