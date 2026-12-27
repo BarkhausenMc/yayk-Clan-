@@ -655,8 +655,26 @@ function getCurrentClanFromMember(member) {
     if (roleId && member?.roles?.cache?.has(roleId)) {
       return key === 'trader' ? 'TRADE' : key;
     }
-  }
+  }s
   return null;
+}
+
+let membersCache = { guildId: null, at: 0, members: null };
+const MEMBERS_CACHE_TTL = 5 * 60 * 1000;
+
+async function getGuildMembers(guild) {
+  if (
+    membersCache.guildId === guild.id &&
+    membersCache.members &&
+    Date.now() - membersCache.at < MEMBERS_CACHE_TTL
+  ) {
+    return membersCache.members;
+  }
+
+  const members = await guild.members.fetch();
+  membersCache = { guildId: guild.id, at: Date.now(), members };
+
+  return members;
 }
 
 function createPromotionModal(targetClan) {
@@ -823,7 +841,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
 
       await interaction.deferReply({ flags: V2_EPHEMERAL });
 
-      const allMembers = await interaction.guild.members.fetch();
+      const allMembers = await getGuildMembers(interaction.guild);
       const weekStart = voiceTracking.getWeekStart();
       const minimum = voiceTracking.getVoiceMinimum();
       const lines = [];
@@ -1106,7 +1124,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
         applicationThreads.set(thread.id, interaction.user.id);
 
         const leaderRoleIds = Object.values(CLAN_LEADER_ROLES).filter(Boolean);
-        const allMembers = await interaction.guild.members.fetch();
+        const allMembers = await getGuildMembers(interaction.guild);
         const leaderMembers = allMembers.filter(member =>
           leaderRoleIds.some(roleId => member.roles.cache.has(roleId))
         );
@@ -1451,7 +1469,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
           getLeaderRoleIdForClan(targetClan)
         ].filter(Boolean);
 
-        const allMembers = await interaction.guild.members.fetch();
+        const allMembers = await getGuildMembers(interaction.guild);
         const leaderMembers = allMembers.filter(member =>
           leaderRoleIds.some(roleId => member.roles.cache.has(roleId))
         );
@@ -1593,7 +1611,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
         return;
       }
 
-      const allMembers = await interaction.guild.members.fetch();
+      const allMembers = await getGuildMembers(interaction.guild);
       const members = [...allMembers.filter(m => m.roles.cache.has(roleId)).values()]
         .sort((a, b) => a.displayName.localeCompare(b.displayName));
 
