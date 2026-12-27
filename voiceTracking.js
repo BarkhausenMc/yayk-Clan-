@@ -10,13 +10,6 @@ const {
   MessageFlags
 } = require('discord.js');
 
-let voice = null;
-try {
-  voice = require('@discordjs/voice');
-} catch (error) {
-  console.warn('[VOICE] @discordjs/voice ist nicht installiert – AFK-Erkennung über Sprache deaktiviert.');
-}
-
 const CLAN_MEMBER_ROLES = {
   'yayk main': process.env.CLAN_ROLE_YAYK_MAIN,
   yayk0: process.env.CLAN_ROLE_YAYK0,
@@ -46,11 +39,9 @@ const CLAN_VOICE_CHANNELS = {
   yayk2: process.env.VOICE_CHANNEL_YAYK2,
   yayk3: process.env.VOICE_CHANNEL_YAYK3,
   yayk4: process.env.VOICE_CHANNEL_YAYK4,
-  yayk5: process.env.VOICE_CHANNEL_YAYK5
+  yayk5: process.env.VOICE_CHANNEL_YAYK5,
+  trader: process.env.VOICE_CHANNEL_TRADE
 };
-
-const AFK_CHANNEL_ID = process.env.AFK_VOICE_CHANNEL_ID;
-const AFK_TIMEOUT_MS = 5 * 60 * 1000;
 
 const db = new Database(path.join(__dirname, 'voice.db'));
 db.pragma('journal_mode = WAL');
@@ -169,8 +160,6 @@ function getClanByChannelId(channelId) {
 }
 
 const sessions = new Map();
-const lastActivity = new Map();
-const guildConnections = new Map();
 
 function updateSession(voiceState) {
   const userId = voiceState.id;
@@ -181,7 +170,6 @@ function updateSession(voiceState) {
   const hasRole = Boolean(roleId && voiceState.member?.roles?.cache?.has(roleId));
 
   if (hasRole) {
-    lastActivity.set(userId, Date.now());
     if (!sessions.has(userId)) {
       sessions.set(userId, { guildId: voiceState.guild.id, startedAt: Date.now() });
     }
@@ -200,7 +188,6 @@ function flushSession(userId) {
   if (seconds > 0) addVoiceSeconds(userId, getWeekStart(now), seconds);
 
   sessions.delete(userId);
-  lastActivity.delete(userId);
 }
 
 function tick(client) {
@@ -224,108 +211,6 @@ function tick(client) {
     if (seconds > 0) {
       addVoiceSeconds(userId, weekStart, seconds);
       session.startedAt = now;
-    }
-  }
-}
-
-function pickActiveChannel(guild, botId) {
-  let best = null;
-  let bestCount = 0;
-
-  for (const channelId of Object.values(CLAN_VOICE_CHANNELS)) {
-    if (!channelId) continue;
-
-    const channel = guild.channels.cache.get(channelId);
-    if (!channel) continue;
-
-    const count = channel.members.filter((member) => member.id !== botId).size;
-    if (count > bestCount) {
-      best = channel;
-      bestCount = count;
-    }
-  }
-
-  return best;
-}
-
-function connectVoice(guild, channel, botId) {
-  try {
-    const connection = voice.joinVoiceChannel({
-      channelId: channel.id,
-      guildId: guild.id,
-      adapterCreator: guild.voiceAdapterCreator,
-      selfMute: true,
-      selfDeaf: false
-    });
-
-    connection.receiver.speaking.on('start', (userId) => {
-      if (userId === botId) return;
-      const voiceState = guild.voiceStates.cache.get(userId);
-      if (getClanByChannelId(voiceState?.channelId)) {
-        lastActivity.set(userId, Date.now());
-      }
-    });
-
-    connection.on('error', (error) => {
-      console.warn(`[VOICE] Verbindungsfehler in ${channel.name}:`, error.message);
-    });
-
-    guildConnections.set(guild.id, { connection, channelId: channel.id });
-  } catch (error) {
-    console.warn(`[VOICE] Konnte ${channel.name} nicht verbinden:`, error.message);
-  }
-}
-
-function syncVoiceConnection(guild, botId) {
-  if (!voice) return;
-
-  const target = pickActiveChannel(guild, botId);
-  const current = guildConnections.get(guild.id);
-
-  if (!target) {
-    if (current) {
-      current.connection.destroy();
-      guildConnections.delete(guild.id);
-    }
-    return;
-  }
-
-  if (current && current.channelId === target.id) return;
-
-  if (current) {
-    current.connection.destroy();
-    guildConnections.delete(guild.id);
-  }
-
-  connectVoice(guild, target, botId);
-}
-
-async function checkAfk(client) {
-  if (!AFK_CHANNEL_ID) return;
-
-  const now = Date.now();
-  const botId = client.user?.id;
-
-  for (const guild of client.guilds.cache.values()) {
-    for (const voiceState of guild.voiceStates.cache.values()) {
-      const userId = voiceState.id;
-      if (userId === botId) continue;
-      if (!getClanByChannelId(voiceState.channelId)) continue;
-      if (voiceState.channelId === AFK_CHANNEL_ID) continue;
-
-      const last = lastActivity.get(userId) ?? now;
-      if (now - last < AFK_TIMEOUT_MS) continue;
-
-      const member = await guild.members.fetch(userId).catch(() => null);
-      if (!member) continue;
-
-      await member.voice
-        .setChannel(AFK_CHANNEL_ID, 'AFK – keine Sprachaktivität')
-        .catch((error) => {
-          console.warn('[VOICE] AFK-Move fehlgeschlagen:', error.message);
-        });
-
-      lastActivity.set(userId, Date.now());
     }
   }
 }
@@ -409,32 +294,13 @@ function scheduleWeeklyReport(client) {
 function init(client) {
   client.on(Events.VoiceStateUpdate, (oldState, newState) => {
     updateSession(newState);
-
-    const member = newState.member;
-    const isClanChannel = Boolean(getClanByChannelId(newState.channelId));
-    const wasClanChannel = Boolean(getClanByChannelId(oldState.channelId));
-
-    if (isClanChannel && newState.channelId !== oldState.channelId) {
-      lastActivity.set(newState.id, Date.now());
-    }
-
-    if (!isClanChannel && wasClanChannel) {
-      lastActivity.delete(newState.id);
-    }
-
-    syncVoiceConnection(newState.guild, client.user?.id);
   });
 
   const start = () => {
     for (const guild of client.guilds.cache.values()) {
       for (const voiceState of guild.voiceStates.cache.values()) {
         updateSession(voiceState);
-        if (getClanByChannelId(voiceState.channelId)) {
-          lastActivity.set(voiceState.id, Date.now());
-        }
       }
-
-      syncVoiceConnection(guild, client.user?.id);
     }
 
     scheduleWeeklyReport(client);
@@ -449,14 +315,6 @@ function init(client) {
   setInterval(() => {
     tick(client);
   }, 60_000);
-
-  setInterval(async () => {
-    await checkAfk(client);
-
-    for (const guild of client.guilds.cache.values()) {
-      syncVoiceConnection(guild, client.user?.id);
-    }
-  }, 30_000);
 }
 
 module.exports = {

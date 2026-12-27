@@ -1,17 +1,17 @@
 const originalLog = console.log;
 
-// console.log = function (...args) {
-//     if (
-//         typeof args[0] === 'string' &&
-//         args[0].startsWith('Chunk size is ') &&
-//         args[0].includes(' but only ') &&
-//         args[0].includes(' was read ; partial packet')
-//     ) {
-//         return;
-//     }
+console.log = function (...args) {
+    if (
+        typeof args[0] === 'string' &&
+        args[0].startsWith('Chunk size is ') &&
+        args[0].includes(' but only ') &&
+        args[0].includes(' was read ; partial packet')
+    ) {
+        return;
+    }
 
-//     originalLog.apply(console, args);
-// };
+    originalLog.apply(console, args);
+};
 
 require('dotenv').config();
 
@@ -222,8 +222,7 @@ async function handleVerify(interaction) {
     return;
   }
 
-    if (!mcBot || !mcBot.entity) {
-    console.log('[VERIFY] mcBot exists:', !!mcBot, '| entity:', !!mcBot?.entity, '| username:', mcBot?.username);
+  if (!mcBot || !mcBot.entity) {
     await interaction.reply({
       flags: V2_EPHEMERAL,
       components: [infoContainer(
@@ -305,7 +304,7 @@ function createClanBewerbungsContainer() {
     const open = isPhaseOpen(config);
 
     const until = config.applications_until
-        ? `\n**Bewerbungsphase schließt am:** <t:${Math.floor(config.applications_until / 1000)}:f> (<t:${Math.floor(config.applications_until / 1000)}:R>)`
+        ? `\n**Bewerbungsphase schließt in:** <t:${Math.floor(config.applications_until / 1000)}:f> (<t:${Math.floor(config.applications_until / 1000)}:R>)`
         : '';
 
     return new ContainerBuilder()
@@ -320,7 +319,7 @@ function createClanBewerbungsContainer() {
             new MediaGalleryBuilder()
                 .addItems(
                     new MediaGalleryItemBuilder()
-                        .setURL('https://cdn.discordapp.com/banners/1414716409061179527/a_649e98981ba74a22f9caf29472455f60.webp?size=480&animated=true')
+                        .setURL('https://yayk-clan-website.flo.asksven.io/yayk.jpg')
                 )
         )
 
@@ -413,6 +412,109 @@ async function updateClanBewerbungsPanel() {
         return false;
     }
 }
+
+
+function createVerifyPanelContainer() {
+    return new ContainerBuilder()
+        .addTextDisplayComponents(
+            new TextDisplayBuilder().setContent(
+                '# <:yaykFingerbite:1475143459626160330> Minecraft Verify <:yaykFingerbite:1475143459626160330>\n' +
+                '### Verknüpfe deinen Minecraft-Account mit Discord'
+            )
+        )
+        .addSeparatorComponents(new SeparatorBuilder())
+        .addTextDisplayComponents(
+            new TextDisplayBuilder().setContent(
+                '## 📝 So funktioniert es\n' +
+                '1. Klicke auf den `🔗 Verifizieren` Button.\n' +
+                '2. Du bekommst einen Code angezeigt.\n' +
+                '3. Schreibe dem Minecraft-Bot im Spiel `/msg JSK1905 <CODE>`.\n' +
+                '4. Der Bot bestätigt dir die Verknüpfung in Discord und im Spiel.\n' +
+                '5. Der Code ist **10 Minuten** gültig.'
+            )
+        )
+        .addSeparatorComponents(new SeparatorBuilder())
+        .addTextDisplayComponents(
+            new TextDisplayBuilder().setContent(
+                '-# Nach dem Senden wirst du automatisch verknüpft und dein Nickname wird angepasst.\n' +
+                '-# Mit `/unverify` kannst du die Verknüpfung jederzeit trennen.'
+            )
+        )
+        .addActionRowComponents(
+            new ActionRowBuilder().addComponents(
+                new ButtonBuilder()
+                    .setCustomId('verify_start')
+                    .setLabel('Verifizieren')
+                    .setEmoji('🔗')
+                    .setStyle(ButtonStyle.Primary)
+            )
+        );
+}
+
+
+function createClanSystemAnnounceContainer() {
+    return new ContainerBuilder()
+        .addTextDisplayComponents(
+            new TextDisplayBuilder().setContent(
+                '# <:yaykFingerbite:1475143459626160330> yayk Clan-System <:yaykFingerbite:1475143459626160330>\n' +
+                '### Übersicht für alle Clan Leader'
+            )
+        )
+        .addSeparatorComponents(new SeparatorBuilder())
+        .addTextDisplayComponents(
+            new TextDisplayBuilder().setContent(
+                '## 📝 Bewerbungen\n' +
+                '- Über das **Bewerbungspanel** können sich Spieler für den aktuell eingestellten Clan bewerben.\n' +
+                '- Bei Bewerbungsstart wird ein **privater Thread** erstellt, in dem du und der Bewerber sind.\n' +
+                '- **Bewerbung annehmen** gibt dem Bewerber die Clan-Rolle, **Bewerbung ablehnen** öffnet ein Modal für den Grund.\n' +
+                '- **Ticket schließen** schließt den Thread (der Bewerber kann es anfragen, muss aber von einem Leader bestätigt werden).\n' +
+                '- Nach einer Entscheidung sind Annehmen/Ablehnen deaktiviert.'
+            )
+        )
+        .addSeparatorComponents(new SeparatorBuilder())
+        .addTextDisplayComponents(
+            new TextDisplayBuilder().setContent(
+                '## ⬆️ Clan-Wechsel (Clan Aufsteigen)\n' +
+                '- Mitglieder mit Clan-Rolle können über `Clan Aufsteigen` einen Wechsel in einen anderen Clan anfragen.\n' +
+                '- Es wird ein Thread mit den Leadern des Wunsch-Clans und des aktuellen Clans erstellt.\n' +
+                '- Beim Annehmen wird die alte Clan-Rolle entfernt und die neue vergeben.'
+            )
+        )
+        .addSeparatorComponents(new SeparatorBuilder())
+        .addTextDisplayComponents(
+            new TextDisplayBuilder().setContent(
+                '## 🚫 Blacklist\n' +
+                '- Mit `/clan-config blacklist user:<@User> [grund:<Text>]` sperrst du jemanden für Bewerbungen.\n' +
+                '- Gesperrte User bekommen beim Klick auf `Jetzt bewerben` den Grund angezeigt.\n' +
+                '- `/clan-config unblacklist user:<@User>` hebt die Sperre auf.'
+            )
+        )
+        .addSeparatorComponents(new SeparatorBuilder())
+        .addTextDisplayComponents(
+            new TextDisplayBuilder().setContent(
+                '## 🔊 Voice-Aktivität\n' +
+                '- Mitglieder werden automatisch in den Clan-Voice-Channels getrackt.\n' +
+                '- Mit `/clan-config voice minimum stunden:<X>` legst du die Mindest-Stunden pro Woche fest.\n' +
+                '- Wer das Minimum nicht erreicht, wird montags per **DM** an die Clan Leader gemeldet.'
+            )
+        )
+        .addSeparatorComponents(new SeparatorBuilder())
+        .addTextDisplayComponents(
+            new TextDisplayBuilder().setContent(
+                '## 🔗 Verify\n' +
+                '- Über das **Verify-Panel** können sich Spieler mit ihrem Minecraft-Account verknüpfen.\n' +
+                '- `/clan-config voice minimum` regelt die Voice-Stunden.\n' +
+                '- `/list-verifyed-clan-member` zeigt alle Clan-Mitglieder und deren Verify-Status.'
+            )
+        )
+        .addSeparatorComponents(new SeparatorBuilder())
+        .addTextDisplayComponents(
+            new TextDisplayBuilder().setContent(
+                '-# Bei Fragen melde dich beim Server-Team.'
+            )
+        );
+}
+
 
 function createClanBewerbungModal() {
     const clanbewerbungmodal = new ModalBuilder()
@@ -653,6 +755,62 @@ client.on(Events.InteractionCreate, async (interaction) => {
         });
     }
 
+    if (interaction.commandName === 'setup-verify-panel') {
+
+        if (!AUTHORIZED_USER_IDS.includes(interaction.user.id)) {
+            return interaction.reply({
+                flags: V2_EPHEMERAL,
+                components: [
+                    infoContainer(
+                        '### ❌ Keine Berechtigung\nDu bist nicht berechtigt, diesen Befehl auszuführen.'
+                    )
+                ]
+            });
+        }
+
+        await interaction.channel.send({
+            flags: MessageFlags.IsComponentsV2,
+            components: [createVerifyPanelContainer()]
+        });
+
+        return interaction.reply({
+            flags: V2_EPHEMERAL,
+            components: [
+                infoContainer(
+                    '### ✅ Verify-Panel erstellt\nDas Verify-Panel wurde erfolgreich erstellt.'
+                )
+            ]
+        });
+    }
+
+    if (interaction.commandName === 'setup-new-clan-system-announce-panel') {
+
+        if (!AUTHORIZED_USER_IDS.includes(interaction.user.id)) {
+            return interaction.reply({
+                flags: V2_EPHEMERAL,
+                components: [
+                    infoContainer(
+                        '### ❌ Keine Berechtigung\nDu bist nicht berechtigt, diesen Befehl auszuführen.'
+                    )
+                ]
+            });
+        }
+
+        await interaction.channel.send({
+            flags: MessageFlags.IsComponentsV2,
+            components: [createClanSystemAnnounceContainer()]
+        });
+
+        return interaction.reply({
+            flags: V2_EPHEMERAL,
+            components: [
+                infoContainer(
+                    '### ✅ Erklärungs-Panel erstellt\nDas Clan-System-Panel wurde erfolgreich erstellt.'
+                )
+            ]
+        });
+    }
+
     if (interaction.commandName === 'list-verifyed-clan-member') {
       if (!AUTHORIZED_USER_IDS.includes(interaction.user.id)) {
         return interaction.reply({
@@ -822,18 +980,6 @@ client.on(Events.InteractionCreate, async (interaction) => {
                         : `### ℹ️ Keine Sperre\n<@${user.id}> war nicht gesperrt.`
                 )]
             });
-                } else if (subcommand === 'voice') {
-            const inner = interaction.options.getSubcommand();
-            const stunden = interaction.options.getNumber('stunden', true);
-
-            voiceTracking.setVoiceMinimum(stunden);
-
-            return interaction.reply({
-                flags: V2_EPHEMERAL,
-                components: [infoContainer(
-                    `### ✅ Voice-Minimum gesetzt\nAb sofort müssen Clan-Mitglieder **${stunden} Std pro Woche** im Clan-Voice-Channel sein.`
-                )]
-            });
         }
 
         const updated = await updateClanBewerbungsPanel();
@@ -855,6 +1001,11 @@ client.on(Events.InteractionCreate, async (interaction) => {
                 )
             ]
         });
+    }
+
+    if (interaction.isButton() && interaction.customId === 'verify_start') {
+      await handleVerify(interaction);
+      return;
     }
 
     if (interaction.isButton() && interaction.customId === 'clan_bewerbung_start') {
@@ -1387,7 +1538,7 @@ const mcBot = mineflayer.createBot({
   port: 25565,
   username: 'JSK1905',
   auth: 'microsoft',
-  version: '1.21.11'
+  version: '1.21.4'
 });
 
 mcBot._client.on('add_resource_pack', (data) => {
@@ -1411,10 +1562,6 @@ mcBot.on('login', () => {
 mcBot.on('spawn', () => {
   console.log('[MC] gespawnt');
 });
-
-mcBot.on('end', (reason) => console.log('[MC] Verbindung beendet:', reason));
-mcBot.on('kicked', (reason) => console.log('[MC] gekicked:', JSON.stringify(reason)));
-mcBot.on('error', (err) => console.error('[MC] Fehler:', err));
 
 mcBot.on('messagestr', async (message) => {
   console.log('[MC MSG]', message);

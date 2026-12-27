@@ -31,31 +31,43 @@ const commands = [
         .setDescription('Erstellt das Clan-Bewerbungspanel'),
 
     new SlashCommandBuilder()
+        .setName('setup-verify-panel')
+        .setDescription('Erstellt das Verify-Panel'),
+
+    new SlashCommandBuilder()
+        .setName('setup-new-clan-system-announce-panel')
+        .setDescription('Erstellt das Erklärungs-Panel für Clan Leader'),
+
+    new SlashCommandBuilder()
+        .setName('list-verifyed-clan-member')
+        .setDescription('Listet alle Clan-Mitglieder und deren Verify-Status'),
+
+    new SlashCommandBuilder()
         .setName('clan-config')
         .setDescription('Ändert die Clan-Bewerbungseinstellungen')
 
         .addSubcommand(subcommand =>
             subcommand
                 .setName('clan')
-                .setDescription('Setzt den angezeigten Clan')
+                .setDescription('Aktuellen Clan setzen')
                 .addStringOption(option =>
                     option
                         .setName('clan')
                         .setDescription('Welcher Clan soll angezeigt werden?')
-                        .setRequired(true)
                         .addChoices(
                             ...CLANS.map(clan => ({
                                 name: clan,
                                 value: clan
                             }))
                         )
+                        .setRequired(true)
                 )
         )
 
         .addSubcommand(subcommand =>
             subcommand
                 .setName('preis')
-                .setDescription('Setzt den Clan-Preis')
+                .setDescription('Beitrittspreis setzen')
                 .addStringOption(option =>
                     option
                         .setName('preis')
@@ -67,7 +79,7 @@ const commands = [
         .addSubcommand(subcommand =>
             subcommand
                 .setName('bewerbungsphase')
-                .setDescription('Setzt die Dauer der Bewerbungsphase')
+                .setDescription('Länge der Bewerbungsphase setzen')
                 .addStringOption(option =>
                     option
                         .setName('dauer')
@@ -79,7 +91,7 @@ const commands = [
         .addSubcommand(subcommand =>
             subcommand
                 .setName('bewerbungen')
-                .setDescription('Öffnet oder schließt die Bewerbungen')
+                .setDescription('Bewerbungen öffnen oder schließen')
                 .addBooleanOption(option =>
                     option
                         .setName('aktiv')
@@ -135,11 +147,7 @@ const commands = [
                                 .setMaxValue(168)
                         )
                 )
-        ),
-
-    new SlashCommandBuilder()
-        .setName('list-verifyed-clan-member')
-        .setDescription('Listet alle Clan-Mitglieder und deren Verify-Status'),
+        )
 
 ].map(command => command.toJSON());
 
