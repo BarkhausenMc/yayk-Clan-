@@ -735,6 +735,21 @@ client.on(Events.InteractionCreate, async (interaction) => {
             });
         }
 
+        const group = interaction.options.getSubcommandGroup(false);
+
+        if (group === 'voice') {
+            const stunden = interaction.options.getNumber('stunden', true);
+
+            voiceTracking.setVoiceMinimum(stunden);
+
+            return interaction.reply({
+                flags: V2_EPHEMERAL,
+                components: [infoContainer(
+                    `### ✅ Voice-Minimum gesetzt\nAb sofort müssen Clan-Mitglieder **${stunden} Std pro Woche** im Clan-Voice-Channel sein.`
+                )]
+            });
+        }
+
         const subcommand = interaction.options.getSubcommand();
 
         if (subcommand === 'clan') {

@@ -118,14 +118,14 @@ const commands = [
                 )
         )
 
-        .addSubcommand(subcommand =>
-            subcommand
+        .addSubcommandGroup(group =>
+            group
                 .setName('voice')
                 .setDescription('Voice-Aktivität konfigurieren')
-                .addSubcommand(inner =>
-                    inner
+                .addSubcommand(subcommand =>
+                    subcommand
                         .setName('minimum')
-                        .setDescription('Mindest-Stunden pro Woche im Clan-Voice-Channel')
+                        .setDescription('Mindestanzahl Stunden pro Woche im Clan-Voice-Channel')
                         .addNumberOption(option =>
                             option
                                 .setName('stunden')
