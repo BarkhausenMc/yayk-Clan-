@@ -418,8 +418,8 @@ function createVerifyPanelContainer() {
     return new ContainerBuilder()
         .addTextDisplayComponents(
             new TextDisplayBuilder().setContent(
-                '#  Minecraft Verify \n' +
-                '### Verknüpfe deinen Minecraft-Account mit Discord'
+                '# <:deal:1490328139853725766> Minecraft-Account verifizieren <:deal:1490328139853725766>\n' +
+                'Verknüpfe deinen Minecraft-Namen mit Discord'
             )
         )
         .addSeparatorComponents(new SeparatorBuilder())
@@ -428,9 +428,8 @@ function createVerifyPanelContainer() {
                 '## 📝 So funktioniert es\n' +
                 '1. Klicke auf den `🔗 Verifizieren` Button.\n' +
                 '2. Du bekommst einen Code angezeigt.\n' +
-                '3. Schreibe dem Minecraft-Bot im Spiel `/msg JSK1905 <CODE>`.\n' +
-                '4. Der Bot bestätigt dir die Verknüpfung in Discord und im Spiel.\n' +
-                '5. Der Code ist **10 Minuten** gültig.'
+                '3. Schreibe auf HugoSMP dem Bot dein Code `/msg JSK1905 <CODE>`.\n' +
+                '4. Der Bot bestätigt dir die Verknüpfung in Discord und im Spiel.' 
             )
         )
         .addSeparatorComponents(new SeparatorBuilder())
