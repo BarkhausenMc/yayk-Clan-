@@ -418,7 +418,7 @@ function createVerifyPanelContainer() {
     return new ContainerBuilder()
         .addTextDisplayComponents(
             new TextDisplayBuilder().setContent(
-                '# <:yaykFingerbite:1475143459626160330> Minecraft Verify <:yaykFingerbite:1475143459626160330>\n' +
+                '#  Minecraft Verify \n' +
                 '### Verknüpfe deinen Minecraft-Account mit Discord'
             )
         )
@@ -456,7 +456,7 @@ function createClanSystemAnnounceContainer() {
     return new ContainerBuilder()
         .addTextDisplayComponents(
             new TextDisplayBuilder().setContent(
-                '# <:yaykFingerbite:1475143459626160330> yayk Clan-System <:yaykFingerbite:1475143459626160330>\n' +
+                '# yayk Clan-System\n' +
                 '### Übersicht für alle Clan Leader'
             )
         )
