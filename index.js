@@ -1159,8 +1159,10 @@ client.on(Events.InteractionCreate, async (interaction) => {
 
         console.log('[BEWERBUNG] Channel:', channel.id, channel.name, 'Typ:', channel.type);
 
+        const beworbenClan = getConfig().clan;
+
         const thread = await channel.threads.create({
-          name: `Bewerbung - ${interaction.user.username}`.slice(0, 100),
+          name: `${beworbenClan} - ${interaction.user.username}`.slice(0, 100),
           type: ChannelType.PrivateThread,
           autoArchiveDuration: 10080,
           invitable: false,
@@ -1496,8 +1498,8 @@ client.on(Events.InteractionCreate, async (interaction) => {
           });
         }
 
-        const thread = await channel.threads.create({
-          name: `Clan-Wechsel - ${interaction.user.username}`.slice(0, 100),
+          const thread = await channel.threads.create({
+          name: `${currentClan} -> ${targetClan} - ${interaction.user.username}`.slice(0, 100),
           type: ChannelType.PrivateThread,
           autoArchiveDuration: 10080,
           invitable: false,
