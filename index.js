@@ -276,7 +276,7 @@ async function handleUnverify(interaction) {
     const guild = client.guilds.cache.get(process.env.GUILD_ID)
       || await client.guilds.fetch(process.env.GUILD_ID);
     const member = await guild.members.fetch(interaction.user.id);
-    await member.setNickname(member.user.username, 'Minecraft unverify');
+    await member.setNickname(member.user.globalName ?? member.user.username, 'Minecraft unverify');
     nickReset = true;
 
     const dmContainer = new ContainerBuilder()
@@ -1618,7 +1618,7 @@ mcBot.on('messagestr', async (message) => {
 
       console.log('[VERIFY] Member gefunden:', member.user.username, '| höchste Rolle:', member.roles.highest.name, '| Bot-Rolle:', guild.members.me?.roles.highest.name, '| Owner:', member.id === guild.ownerId);
 
-      let nickname = `${member.displayName} (${mcName})`;
+            let nickname = `${member.user.globalName ?? member.user.username} (${mcName})`;
       if (nickname.length > 32) nickname = nickname.slice(0, 32);
 
       try {
