@@ -716,10 +716,12 @@ async function disableTicketButtons(channel, customIds) {
 
 client.on(Events.InteractionCreate, async (interaction) => {
   try {
-    if (interaction.commandName === 'verify') {
+        if (interaction.commandName === 'verify') {
       await handleVerify(interaction);
+      return;
     } else if (interaction.commandName === 'unverify') {
       await handleUnverify(interaction);
+      return;
     }
 
     if (interaction.commandName === 'setup-clan-bewerbung-panel') {
@@ -812,10 +814,10 @@ client.on(Events.InteractionCreate, async (interaction) => {
     }
 
     if (interaction.commandName === 'list-verifyed-clan-member') {
-      if (!AUTHORIZED_USER_IDS.includes(interaction.user.id)) {
+      if (!AUTHORIZED_USER_IDS.includes(interaction.user.id) && !isClanLeader(interaction.member)) {
         return interaction.reply({
           flags: V2_EPHEMERAL,
-          components: [infoContainer('### ❌ Keine Berechtigung\nDu bist nicht berechtigt, diesen Befehl auszuführen.')]
+          components: [infoContainer('### ❌ Keine Berechtigung\nNur Clan Leader oder Admins dürfen diesen Befehl ausführen.')]
         });
       }
 
@@ -881,19 +883,20 @@ client.on(Events.InteractionCreate, async (interaction) => {
     }    
 
     if (interaction.commandName === 'clan-config') {
+        const group = interaction.options.getSubcommandGroup(false);
+        const subcommand = interaction.options.getSubcommand();
 
-        if (!AUTHORIZED_USER_IDS.includes(interaction.user.id)) {
+        const isBlacklistCommand = !group && (subcommand === 'blacklist' || subcommand === 'unblacklist');
+        const authorized = AUTHORIZED_USER_IDS.includes(interaction.user.id);
+
+        if (isBlacklistCommand ? !(authorized || isClanLeader(interaction.member)) : !authorized) {
             return interaction.reply({
                 flags: V2_EPHEMERAL,
-                components: [
-                    infoContainer(
-                        '### ❌ Keine Berechtigung\nDu bist nicht berechtigt, diesen Befehl auszuführen.'
-                    )
-                ]
+                components: [infoContainer(
+                    '### ❌ Keine Berechtigung\nDu bist nicht berechtigt, diesen Befehl auszuführen.'
+                )]
             });
         }
-
-        const group = interaction.options.getSubcommandGroup(false);
 
         if (group === 'voice') {
             const stunden = interaction.options.getNumber('stunden', true);
@@ -907,8 +910,6 @@ client.on(Events.InteractionCreate, async (interaction) => {
                 )]
             });
         }
-
-        const subcommand = interaction.options.getSubcommand();
 
         if (subcommand === 'clan') {
             setCurrentClan(interaction.options.getString('clan', true));
