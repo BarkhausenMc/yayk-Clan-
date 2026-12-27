@@ -1630,8 +1630,8 @@ client.on(Events.InteractionCreate, async (interaction) => {
       await interaction.followUp({
         flags: V2_EPHEMERAL,
         components: [infoContainer(
-          `## 📋 Mitglieder – ${label} (${members.size})\n` +
-          (members.size ? lines.join('\n') : 'In diesem Clan ist aktuell niemand.') +
+          `## 📋 Mitglieder – ${label} (${members.length})\n` +
+          (members.length ? lines.join('\n') : 'In diesem Clan ist aktuell niemand.') +
           '\n-# 👑 = Clan Leader · ✅ = verifiziert (MC-Name)'
         )]
       });
