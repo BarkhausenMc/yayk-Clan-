@@ -320,7 +320,7 @@ function createClanBewerbungsContainer() {
             new MediaGalleryBuilder()
                 .addItems(
                     new MediaGalleryItemBuilder()
-                        .setURL('https://yayk-clan-website.flo.asksven.io/yayk.jpg')
+                        .setURL('https://cdn.discordapp.com/banners/1414716409061179527/a_649e98981ba74a22f9caf29472455f60.webp?size=480&animated=true')
                 )
         )
 
