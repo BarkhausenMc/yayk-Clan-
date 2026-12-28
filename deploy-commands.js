@@ -18,13 +18,13 @@ const CLANS = [
 ];
 
 const commands = [
-    // new SlashCommandBuilder()
-    //     .setName('verify')
-    //     .setDescription('Verknüpfe deinen Minecraft-Account mit Discord'),
+    new SlashCommandBuilder()
+        .setName('verify')
+        .setDescription('Verknüpfe deinen Minecraft-Account mit Discord'),
 
-    // new SlashCommandBuilder()
-    //     .setName('unverify')
-    //     .setDescription('Trenne deine Minecraft-Verknüpfung'),
+    new SlashCommandBuilder()
+        .setName('unverify')
+        .setDescription('Trenne deine Minecraft-Verknüpfung'),
 
     new SlashCommandBuilder()
         .setName('setup-clan-bewerbung-panel')

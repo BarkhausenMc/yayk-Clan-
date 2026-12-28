@@ -11,36 +11,30 @@ const {
 } = require('discord.js');
 
 const CLAN_MEMBER_ROLES = {
-  'yayk main': process.env.CLAN_ROLE_YAYK_MAIN,
   yayk0: process.env.CLAN_ROLE_YAYK0,
   yayk1: process.env.CLAN_ROLE_YAYK1,
   yayk2: process.env.CLAN_ROLE_YAYK2,
   yayk3: process.env.CLAN_ROLE_YAYK3,
   yayk4: process.env.CLAN_ROLE_YAYK4,
   yayk5: process.env.CLAN_ROLE_YAYK5,
-  trader: process.env.CLAN_ROLE_TRADE
 };
 
 const CLAN_LEADER_ROLES = {
-  'yayk main': process.env.LEADER_ROLE_YAYK_MAIN,
   yayk0: process.env.LEADER_ROLE_YAYK0,
   yayk1: process.env.LEADER_ROLE_YAYK1,
   yayk2: process.env.LEADER_ROLE_YAYK2,
   yayk3: process.env.LEADER_ROLE_YAYK3,
   yayk4: process.env.LEADER_ROLE_YAYK4,
   yayk5: process.env.LEADER_ROLE_YAYK5,
-  trader: process.env.LEADER_ROLE_TRADE
 };
 
 const CLAN_VOICE_CHANNELS = {
-  'yayk main': process.env.VOICE_CHANNEL_YAYK_MAIN,
   yayk0: process.env.VOICE_CHANNEL_YAYK0,
   yayk1: process.env.VOICE_CHANNEL_YAYK1,
   yayk2: process.env.VOICE_CHANNEL_YAYK2,
   yayk3: process.env.VOICE_CHANNEL_YAYK3,
   yayk4: process.env.VOICE_CHANNEL_YAYK4,
   yayk5: process.env.VOICE_CHANNEL_YAYK5,
-  trader: process.env.VOICE_CHANNEL_TRADE
 };
 
 const db = new Database(path.join(__dirname, 'voice.db'));
